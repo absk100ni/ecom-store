@@ -57,6 +57,7 @@ async function mockStoreApi(page: Page) {
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
     if (path === '/checkout/status' && method === 'GET') return json({ enabled: true });
+    if (path === '/feature-flags' && method === 'GET') return json({ flags: { website_maintenance: false, phone_login_enabled: false, guest_checkout_enabled: true } });
     if (path === '/auth/google' && method === 'POST') {
       return json({ token: 'customer-token', user: { id: 'user-1', name: 'A Customer', email: 'customer@example.com', phone: '' } });
     }

@@ -21,19 +21,11 @@ export default function ShippingPolicyPage() {
         <h1>Shipping Policy</h1>
         <p className="text-sm text-gray-500">Last updated: November 2026</p>
 
-        <h2>1. Processing Time</h2>
-        <p>Orders are processed within 1–2 business days (Monday–Saturday, excluding public holidays). You will receive a confirmation SMS/email once your order is shipped.</p>
+        <h2>1. Order Preparation</h2>
+        <p>Orders are prepared after the required online payment is confirmed. Dispatch timing depends on stock verification, packaging, and courier acceptance. The order page will show the confirmed status as it becomes available.</p>
 
         <h2>2. Delivery Estimates</h2>
-        <table>
-          <thead><tr><th>Region</th><th>Estimated Delivery</th></tr></thead>
-          <tbody>
-            <tr><td>Metro cities (Delhi, Mumbai, Bengaluru, etc.)</td><td>3–5 business days</td></tr>
-            <tr><td>Tier-2 cities</td><td>5–7 business days</td></tr>
-            <tr><td>Remote / rural areas</td><td>7–10 business days</td></tr>
-          </tbody>
-        </table>
-        <p>Delivery times are estimates and may vary due to weather, holidays, or courier delays.</p>
+        <p>Delivery availability and estimates come from the courier service for the destination pincode and parcel details. Any estimate shown during checkout or tracking is not a guaranteed delivery date and may change after courier assignment.</p>
 
         <h2>3. Shipping Charges</h2>
         <ul>

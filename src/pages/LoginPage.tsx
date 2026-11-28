@@ -152,7 +152,7 @@ export default function LoginPage() {
             <p className="text-sm text-gray-500 mt-1">Login to your {STORE_NAME} account</p>
           </div>
 
-          {/* P1-3: Phone login only when VITE_ENABLE_PHONE_LOGIN=true */}
+          {/* Phone login is controlled by the server-side feature flag. */}
           {phoneLoginEnabled && (
             <>
               {step === 'phone' ? (

@@ -23,6 +23,9 @@ function toRupees(paise: number): number {
 /** Inject Meta Pixel & GA4 scripts once */
 export function initAnalytics(): void {
   if (initialized) return;
+  // Optional analytics remain disabled until an explicit consent surface stores
+  // this value. Essential sign-in/cart storage is unaffected.
+  if (localStorage.getItem('analytics_consent') !== 'granted') return;
   initialized = true;
 
   // Meta Pixel

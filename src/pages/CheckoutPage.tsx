@@ -58,18 +58,27 @@ export default function CheckoutPage() {
   const [stripePayData, setStripePayData] = useState<any>(null);
   const [retryingPayment, setRetryingPayment] = useState(false);
   const [checkoutAvailable, setCheckoutAvailable] = useState<boolean | null>(null);
+  const [guestCheckoutEnabled, setGuestCheckoutEnabled] = useState<boolean | null>(null);
   const [turnstileToken, setTurnstileToken] = useState(import.meta.env.DEV ? 'local-test-bypass' : '');
   const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
 
   // P0-2: double-click guard
   const isSubmittingRef = useRef(false);
-  const idempotencyKeyRef = useRef(globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`);
+  const newIdempotencyKey = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+  const idempotencyKeyRef = useRef(newIdempotencyKey());
+  const resetIdempotencyKey = () => { idempotencyKeyRef.current = newIdempotencyKey(); };
 
-  // Fail closed when runtime checkout status cannot be confirmed.
+  // Fail closed when runtime checkout and guest availability cannot be confirmed.
   useEffect(() => {
-    api.getCheckoutStatus()
-      .then((response) => setCheckoutAvailable(response.data.enabled === true))
-      .catch(() => setCheckoutAvailable(false));
+    Promise.all([api.getCheckoutStatus(), api.getFeatureFlags()])
+      .then(([checkoutResponse, flagsResponse]) => {
+        setCheckoutAvailable(checkoutResponse.data.enabled === true);
+        setGuestCheckoutEnabled(flagsResponse.data.flags?.guest_checkout_enabled === true);
+      })
+      .catch(() => {
+        setCheckoutAvailable(false);
+        setGuestCheckoutEnabled(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -169,7 +178,7 @@ export default function CheckoutPage() {
   };
 
   // ========== CASHFREE PAYMENT ==========
-  const openCashfree = async (payData: any, oid: string, onum: string) => {
+  const openCashfree = async (payData: any, oid: string, onum: string, guestAccessToken?: string) => {
     setStep('payment');
     try {
       await ensureCashfreeLoaded();
@@ -188,10 +197,11 @@ export default function CheckoutPage() {
       }
       if (result.paymentDetails) {
         try {
-          await api.verifyPayment({
-            gateway: 'cashfree',
-            order_id: oid,
-          });
+          if (isGuest) {
+            await api.guestVerifyPayment({ gateway: 'cashfree', order_id: oid, guest_token: guestAccessToken });
+          } else {
+            await api.verifyPayment({ gateway: 'cashfree', order_id: oid });
+          }
           toast.success('🎉 Payment successful! Order confirmed.');
           isGuest ? clearGuestCart() : setCart([], 0);
           setStep('success');
@@ -202,9 +212,10 @@ export default function CheckoutPage() {
       } else {
         try {
           const r = isGuest
-            ? await api.guestAbandonOrder(oid, guestToken)
+            ? await api.guestAbandonOrder(oid, guestAccessToken || '')
             : await api.abandonOrder(oid);
           if (r.data?.paid) { isGuest ? clearGuestCart() : setCart([], 0); setStep('success'); return; }
+          if (r.data?.abandoned) resetIdempotencyKey();
         } catch { /* sweeper fallback */ }
         toast('Payment not completed — your cart is unchanged.', { icon: 'ℹ️' });
         setStep('review');
@@ -216,12 +227,13 @@ export default function CheckoutPage() {
   };
 
   // ========== Shared dismiss handler ==========
-  const handlePaymentDismiss = async (oid: string) => {
+  const handlePaymentDismiss = async (oid: string, guestAccessToken?: string) => {
     try {
       const r = isGuest
-        ? await api.guestAbandonOrder(oid, guestToken)
+        ? await api.guestAbandonOrder(oid, guestAccessToken || '')
         : await api.abandonOrder(oid);
       if (r.data?.paid) { isGuest ? clearGuestCart() : setCart([], 0); setStep('success'); return; }
+      if (r.data?.abandoned) resetIdempotencyKey();
     } catch { /* order voids via expiry sweeper as fallback */ }
     toast('Payment not completed — your cart is unchanged.', { icon: 'ℹ️' });
     setStep('review');
@@ -287,15 +299,18 @@ export default function CheckoutPage() {
         // Guest payment
         const payRes = await api.guestCreatePayment(oid, gt);
         const payData = payRes.data;
-        if (payData.gateway === 'razorpay' && payData.razorpay_key_id) {
+        if (payData.gateway === 'stripe' && payData.client_secret) {
+          setStripePayData(payData);
+          setStep('payment');
+        } else if (payData.gateway === 'razorpay' && payData.razorpay_key_id) {
           setStep('payment');
           retryRazorpayPayment(oid, onum, {
             onSuccess: handlePaymentSuccess,
-            onDismiss: () => handlePaymentDismiss(oid),
+            onDismiss: () => handlePaymentDismiss(oid, gt),
             onVerifyFail: () => { setStep('review'); },
           }, gt).catch(() => { setStep('review'); });
         } else if (payData.gateway === 'cashfree' && payData.payment_session_id) {
-          openCashfree(payData, oid, onum);
+          openCashfree(payData, oid, onum, gt);
         } else if (payData.gateway === 'mock' && import.meta.env.DEV) {
           toast.success('Development order placed with mock payment');
           clearGuestCart();
@@ -338,6 +353,10 @@ export default function CheckoutPage() {
         }
       }
     } catch (err: any) {
+      if (isGuest && !import.meta.env.DEV) {
+        setTurnstileToken('');
+        window.turnstile?.reset();
+      }
       const message = err.response?.data?.error || err.message || 'Failed to place order';
       toast.error(message);
       if (err.response?.status === 409 && message.toLowerCase().includes('price')) {
@@ -379,14 +398,7 @@ export default function CheckoutPage() {
     }
   };
 
-  // Redirect to cart if empty (direct URL access) -- works for both guest and authed
-  if (activeCart.length === 0 && step !== 'success' && step !== 'payment-pending' && step !== 'payment') {
-    return <Navigate to="/cart" />;
-  }
-
-  const stepNum = step === 'address' ? 1 : step === 'review' ? 2 : step === 'payment' ? 3 : 4;
-
-  // Fire purchase event exactly once per order
+  // Fire purchase event exactly once per order.
   useEffect(() => {
     if (step === 'success' && orderId && activeCart.length > 0) {
       trackPurchase(
@@ -396,6 +408,23 @@ export default function CheckoutPage() {
       );
     }
   }, [step, orderId]);
+
+  if (isGuest && guestCheckoutEnabled === true && !turnstileSiteKey && !import.meta.env.DEV) {
+    return <div className="max-w-xl mx-auto px-4 py-16 text-center"><AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" /><h2 className="mt-4 text-xl font-bold">Guest checkout is temporarily unavailable</h2><p className="mt-2 text-gray-600">Please sign in with Google to continue securely.</p><Link to="/login?redirect=/checkout" className="btn-primary mt-6 inline-block">Sign in</Link></div>;
+  }
+  if (isGuest && guestCheckoutEnabled === null) {
+    return <div className="min-h-[50vh] flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary-600" /></div>;
+  }
+  if (isGuest && guestCheckoutEnabled === false) {
+    return <Navigate to="/login?redirect=/checkout" replace />;
+  }
+
+  // Redirect to cart if empty (direct URL access) -- works for both guest and authed
+  if (activeCart.length === 0 && !orderId && step !== 'success' && step !== 'payment-pending' && step !== 'payment') {
+    return <Navigate to="/cart" />;
+  }
+
+  const stepNum = step === 'address' ? 1 : step === 'review' ? 2 : step === 'payment' ? 3 : 4;
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
@@ -690,11 +719,16 @@ export default function CheckoutPage() {
                       amount={stripePayData.amount}
                       onSuccess={async (paymentIntentId: string) => {
                         try {
-                          await api.verifyPayment({
+                          const verification = {
                             order_id: orderId,
                             gateway: 'stripe',
                             payment_intent_id: paymentIntentId,
-                          });
+                          };
+                          if (isGuest) {
+                            await api.guestVerifyPayment({ ...verification, guest_token: guestToken });
+                          } else {
+                            await api.verifyPayment(verification);
+                          }
                           toast.success('🎉 Payment successful! Order confirmed.');
                           isGuest ? clearGuestCart() : setCart([], 0);
                           setStripePayData(null);
@@ -706,9 +740,8 @@ export default function CheckoutPage() {
                         }
                       }}
                       onCancel={() => {
-                        isGuest ? clearGuestCart() : setCart([], 0);
                         setStripePayData(null);
-                        setStep('payment-pending');
+                        handlePaymentDismiss(orderId, isGuest ? guestToken : undefined);
                       }}
                     />
                   ) : (

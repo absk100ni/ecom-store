@@ -51,10 +51,13 @@ function AnalyticsPageTracker() {
 function AppLayout() {
   const location = useLocation();
   const isLoginPage = location.pathname === '/login';
-  const [maintenance, setMaintenance] = useState(false);
+  const [maintenance, setMaintenance] = useState<boolean | null>(null);
+  const [flagsUnavailable, setFlagsUnavailable] = useState(false);
 
   useEffect(() => {
-    const refresh = () => api.getFeatureFlags().then((response) => setMaintenance(response.data.flags?.website_maintenance === true)).catch(() => {});
+    const refresh = () => api.getFeatureFlags()
+      .then((response) => { setMaintenance(response.data.flags?.website_maintenance === true); setFlagsUnavailable(false); })
+      .catch(() => { setMaintenance(null); setFlagsUnavailable(true); });
     refresh();
     const timer = window.setInterval(refresh, 30000);
     return () => window.clearInterval(timer);
@@ -64,7 +67,12 @@ function AppLayout() {
     initAnalytics();
   }, []);
 
-  if (maintenance) {
+  const trackingRoute = location.pathname === '/track';
+  if (!trackingRoute && (maintenance === null || flagsUnavailable)) {
+    return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><div className="max-w-lg text-center"><div className="text-amber-400 text-5xl mb-5">⚡</div><h1 className="text-2xl font-extrabold">We cannot confirm store availability</h1><p className="mt-4 text-slate-300">Please try again shortly. Existing orders can still be tracked.</p><a href="/track" className="mt-6 inline-block text-amber-300 underline">Track an order</a></div></div>;
+  }
+
+  if (!trackingRoute && maintenance === true) {
     return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><div className="max-w-lg text-center"><div className="text-amber-400 text-5xl mb-5">⚡</div><h1 className="text-3xl font-extrabold">LucubraElec is temporarily under maintenance</h1><p className="mt-4 text-slate-300">We are making improvements. Please check again shortly.</p></div></div>;
   }
 
