@@ -12,7 +12,7 @@ import { retryRazorpayPayment } from '../lib/razorpay';
 import { saveGuestOrder } from '../utils/guestOrders';
 
 declare global {
-  interface Window { Cashfree: any; }
+  interface Window { Cashfree: any; turnstile?: { render: (element: HTMLElement, options: any) => string; reset: (id?: string) => void }; }
 }
 
 let cashfreeScriptPromise: Promise<void> | null = null;
@@ -58,6 +58,8 @@ export default function CheckoutPage() {
   const [stripePayData, setStripePayData] = useState<any>(null);
   const [retryingPayment, setRetryingPayment] = useState(false);
   const [checkoutAvailable, setCheckoutAvailable] = useState<boolean | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState(import.meta.env.DEV ? 'local-test-bypass' : '');
+  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
 
   // P0-2: double-click guard
   const isSubmittingRef = useRef(false);
@@ -69,6 +71,19 @@ export default function CheckoutPage() {
       .then((response) => setCheckoutAvailable(response.data.enabled === true))
       .catch(() => setCheckoutAvailable(false));
   }, []);
+
+  useEffect(() => {
+    if (!isGuest || step !== 'review' || !turnstileSiteKey || import.meta.env.DEV) return;
+    const render = () => {
+      const element = document.getElementById('guest-turnstile');
+      if (element && window.turnstile && !element.hasChildNodes()) window.turnstile.render(element, { sitekey: turnstileSiteKey, callback: setTurnstileToken, 'expired-callback': () => setTurnstileToken('') });
+    };
+    if (window.turnstile) { render(); return; }
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; script.async = true; script.defer = true; script.onload = render;
+    document.head.appendChild(script);
+    return () => { script.remove(); };
+  }, [isGuest, step, turnstileSiteKey]);
 
   useEffect(() => {
     if (isAuth) {
@@ -223,6 +238,10 @@ export default function CheckoutPage() {
       toast.error('Checkout is temporarily unavailable. Please try again later.');
       return;
     }
+    if (isGuest && !turnstileToken) {
+      toast.error('Complete the security check before placing your order.');
+      return;
+    }
     if (isSubmittingRef.current) return;
     if (activeCart.length === 0) {
       toast.error('Your cart is empty');
@@ -245,6 +264,7 @@ export default function CheckoutPage() {
           items: guestCart.map((i) => ({ product_id: i.product_id, variant_id: i.variant_id, quantity: i.quantity })),
           shipping_address: addr,
           payment_plan: paymentPlan,
+          turnstile_token: turnstileToken,
           ...(couponCode ? { coupon_code: couponCode } : {}),
         }, idempotencyKeyRef.current);
         order = orderRes.data.order || orderRes.data;
@@ -650,7 +670,8 @@ export default function CheckoutPage() {
                       </div>
                     </div>
 
-                    <button onClick={handlePlaceAndPay} disabled={loading || isSubmittingRef.current || checkoutAvailable !== true}
+                    {isGuest && <div className="card p-4"><p className="text-sm font-semibold text-gray-800 mb-2">Security check</p>{turnstileSiteKey && !import.meta.env.DEV ? <div id="guest-turnstile" /> : <p className="text-xs text-gray-500">Local test verification enabled.</p>}</div>}
+                    <button onClick={handlePlaceAndPay} disabled={loading || isSubmittingRef.current || checkoutAvailable !== true || (isGuest && !turnstileToken)}
                       className="btn-primary w-full flex items-center justify-center gap-2 py-4 text-base">
                       {loading ? (
                         <><Loader2 className="w-5 h-5 animate-spin" /> Creating order & opening payment...</>

@@ -7,10 +7,10 @@ import * as api from '../services/api';
 import toast from 'react-hot-toast';
 import { STORE_NAME } from '../config/constants';
 
-// P1-3: phone login gated by env flag
-const PHONE_LOGIN_ENABLED = import.meta.env.VITE_ENABLE_PHONE_LOGIN === 'true';
+// Phone login is controlled at runtime from the admin feature flag page.
 
 export default function LoginPage() {
+  const [phoneLoginEnabled, setPhoneLoginEnabled] = useState(false);
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
@@ -21,6 +21,10 @@ export default function LoginPage() {
   const requestedRedirect = searchParams.get('redirect') || '/';
   const redirectTo = requestedRedirect.startsWith('/') && !requestedRedirect.startsWith('//') ? requestedRedirect : '/';
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+
+  useEffect(() => {
+    api.getFeatureFlags().then((response) => setPhoneLoginEnabled(response.data.flags?.phone_login_enabled === true)).catch(() => setPhoneLoginEnabled(false));
+  }, []);
 
   const handleGoogleResponse = useCallback(async (response: any) => {
     try {
@@ -149,7 +153,7 @@ export default function LoginPage() {
           </div>
 
           {/* P1-3: Phone login only when VITE_ENABLE_PHONE_LOGIN=true */}
-          {PHONE_LOGIN_ENABLED && (
+          {phoneLoginEnabled && (
             <>
               {step === 'phone' ? (
                 <form onSubmit={handleSendOTP} className="space-y-5">
@@ -262,7 +266,7 @@ export default function LoginPage() {
           )}
 
           {/* Google Sign-In — always visible */}
-          <div className={PHONE_LOGIN_ENABLED ? '' : 'mt-2'}>
+          <div className={phoneLoginEnabled ? '' : 'mt-2'}>
             {googleClientId ? (
               <div id="google-signin-btn" className="flex justify-center" />
             ) : (
