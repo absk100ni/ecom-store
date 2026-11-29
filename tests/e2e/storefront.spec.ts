@@ -307,6 +307,64 @@ test('delivered customer can submit a return request', async ({ page }) => {
   await expect(page.getByText('Return requested')).toBeVisible();
 });
 
+test('rejected return does not block a new return request', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  await page.route('**/api/v1/orders/order-delivered/return', async (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ return_request: { id: 'return-old', order_id: 'order-delivered', status: 'rejected', type: 'return', admin_note: 'Outside policy' } }) });
+    }
+    return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'return quantity for product product-1 exceeds remaining returnable quantity of 1' }) });
+  });
+  await page.goto('/orders/order-delivered');
+  await expect(page.getByText('Return rejected')).toBeVisible();
+  await page.getByRole('button', { name: 'Request Return' }).click();
+  await page.getByRole('checkbox').check();
+  await page.getByPlaceholder('Tell us why you\'d like to return...').fill('Second attempt');
+  await page.getByRole('button', { name: 'Submit Return Request' }).click();
+  // Backend reason is surfaced verbatim instead of a generic failure.
+  await expect(page.getByText(/exceeds remaining returnable quantity/)).toBeVisible();
+});
+
+test('payment setup failure releases the placed order and allows retry', async ({ page }) => {
+  let orderCreates = 0;
+  let abandons = 0;
+  const idempotencyKeys: string[] = [];
+  await page.route('**/api/v1/guest/orders', async (route) => {
+    orderCreates++;
+    idempotencyKeys.push(route.request().headers()['idempotency-key']);
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ order: { id: `order-guest-${orderCreates}`, order_number: `ORD-1000${orderCreates}`, total: 129900, advance_amount: 129900, cod_amount: 0 }, guest_token: 'guest-token' }) });
+  });
+  await page.route('**/api/v1/guest/payment/create', async (route) => route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'Payment gateway is temporarily unavailable. Please try again.' }) }));
+  await page.route('**/api/v1/guest/orders/*/abandon', async (route) => {
+    abandons++;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ paid: false, abandoned: true }) });
+  });
+  await page.goto('/p/led-work-light');
+  await page.getByRole('button', { name: 'Add to cart' }).first().click();
+  await page.goto('/cart');
+  await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
+  await page.getByLabel('Full Name *').fill('A Customer');
+  await page.getByLabel('Address Line 1 *').fill('10 Market Road');
+  await page.getByLabel('City *').fill('Faridabad');
+  await page.getByLabel('State *').fill('Haryana');
+  await page.getByLabel('Pincode *').fill('121003');
+  await page.getByLabel('Phone *').fill('9999999999');
+  await page.getByRole('button', { name: /Continue to Review/ }).click();
+  await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
+  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
+  await expect(page.getByText('Payment gateway is temporarily unavailable. Please try again.')).toBeVisible();
+  await expect.poll(() => abandons).toBe(1);
+  // Cart is intact and the customer can retry; the retry uses a fresh key.
+  await expect(page.getByRole('button', { name: /Pay ₹1,299/ })).toBeVisible();
+  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
+  await expect.poll(() => orderCreates).toBe(2);
+  expect(idempotencyKeys[0]).not.toBe(idempotencyKeys[1]);
+  await expect.poll(() => abandons).toBe(2);
+});
+
 test('pending order can complete a Razorpay retry', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');

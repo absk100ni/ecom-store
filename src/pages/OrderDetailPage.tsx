@@ -127,7 +127,11 @@ export default function OrderDetailPage() {
   const withinReturnWindow = deliveredAt
     ? (Date.now() - deliveredAt.getTime()) < BUSINESS.returnWindowDays * 24 * 60 * 60 * 1000
     : false;
-  const canReturn = isDelivered && withinReturnWindow && !returnRequest;
+  // Only an open request (requested/approved) blocks a new one. After a rejection
+  // the customer may ask again, and after a completed partial return the backend
+  // validates the remaining quantity per line.
+  const returnOpen = returnRequest && (returnRequest.status === 'requested' || returnRequest.status === 'approved');
+  const canReturn = isDelivered && withinReturnWindow && !returnOpen;
   const canCancel = status === 'placed' || status === 'confirmed';
 
   const handleDownloadInvoice = async () => {
@@ -173,8 +177,10 @@ export default function OrderDetailPage() {
       setReturnRequest(res.data?.return_request || res.data);
       setShowReturnModal(false);
       toast.success('Return request submitted successfully');
-    } catch {
-      toast.error('Failed to submit return request');
+    } catch (error: any) {
+      // The backend explains why (window expired, quantity already returned,
+      // open request exists); show that instead of a generic failure.
+      toast.error(error.response?.data?.error || 'Failed to submit return request');
     } finally {
       setSubmittingReturn(false);
     }
