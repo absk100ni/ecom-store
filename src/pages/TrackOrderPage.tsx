@@ -5,6 +5,7 @@ import { Helmet } from 'react-helmet-async';
 import * as api from '../services/api';
 import toast from 'react-hot-toast';
 import { openDocumentWindow, showDocument, closeDocumentWindow, documentErrorMessage } from '../utils/openDocument';
+import { orderStatusLabel, onlinePaymentLabel } from '../utils/orderStatus';
 import { STORE_NAME } from '../config/constants';
 import { getGuestOrders, removeGuestOrder, GuestOrderRef } from '../utils/guestOrders';
 import { retryRazorpayPayment } from '../lib/razorpay';
@@ -283,10 +284,17 @@ export default function TrackOrderPage() {
       {/* Order Result */}
       {order && (
         <div className="space-y-4">
-          {['delivery_failed', 'rto_in_transit', 'rto_delivered', 'cancelled'].includes(order.status) && (
+          {['delivery_failed', 'rto_in_transit', 'rto_delivered'].includes(order.status) && (
             <div className="card border-l-4 border-amber-500 bg-amber-50 p-4">
-              <p className="font-semibold text-amber-900 capitalize">{order.status.replace(/_/g, ' ')}</p>
+              <p className="font-semibold text-amber-900">{orderStatusLabel(order.status)}</p>
               <p className="mt-1 text-sm text-amber-800">This order needs attention. Review the latest courier event or contact support with the order number.</p>
+            </div>
+          )}
+          {['cancelled', 'expired', 'abandoned', 'returned'].includes(order.status) && (
+            <div className="card border-l-4 border-red-500 bg-red-50 p-4">
+              <p className="font-semibold text-red-900">{orderStatusLabel(order.status)}</p>
+              {order.payment_status === 'refund_pending' && <p className="mt-1 text-sm text-red-800">Your refund is being processed to the original payment method (usually 5-7 working days).</p>}
+              {order.payment_status === 'refunded' && <p className="mt-1 text-sm text-red-800">Your online payment has been refunded.</p>}
             </div>
           )}
           {/* Status Timeline */}
@@ -344,19 +352,26 @@ export default function TrackOrderPage() {
                 <p className="text-xs text-gray-500 mb-1">Total</p>
                 <p className="font-bold text-gray-900">₹{(order.total / 100).toLocaleString('en-IN')}</p>
               </div>
-              <div className={order.payment_status === 'paid' ? 'bg-green-50 rounded-xl p-3 text-center' : 'bg-amber-50 rounded-xl p-3 text-center'}>
-                <p className="text-xs text-gray-500 mb-1">{order.payment_status === 'paid' ? 'Paid Online' : 'Online Payment Due'}</p>
-                <p className={order.payment_status === 'paid' ? 'font-bold text-green-700' : 'font-bold text-amber-700'}>₹{(order.advance_amount / 100).toLocaleString('en-IN')}</p>
-              </div>
-              {order.cod_amount > 0 && (
+              {(() => {
+                const online = onlinePaymentLabel(order);
+                const box = online.tone === 'ok' ? 'bg-green-50' : online.tone === 'due' ? 'bg-amber-50' : 'bg-blue-50';
+                const text = online.tone === 'ok' ? 'text-green-700' : online.tone === 'due' ? 'text-amber-700' : 'text-blue-700';
+                return (
+                  <div className={`${box} rounded-xl p-3 text-center`}>
+                    <p className="text-xs text-gray-500 mb-1">{online.label}</p>
+                    <p className={`font-bold ${text}`}>₹{(order.advance_amount / 100).toLocaleString('en-IN')}</p>
+                  </div>
+                );
+              })()}
+              {order.cod_amount > 0 && !['cancelled', 'expired', 'abandoned'].includes(order.status) && (
                 <div className="bg-amber-50 rounded-xl p-3 text-center">
-                  <p className="text-xs text-gray-500 mb-1">COD</p>
+                  <p className="text-xs text-gray-500 mb-1">{order.cod_collected ? 'COD Collected' : 'COD on Delivery'}</p>
                   <p className="font-bold text-amber-700">₹{(order.cod_amount / 100).toLocaleString('en-IN')}</p>
                 </div>
               )}
             </div>
-            <p className={`text-xs mt-2 font-medium ${order.payment_status === 'paid' ? 'text-green-600' : 'text-amber-600'}`}>
-              Payment status: {order.payment_status}
+            <p className="text-xs mt-2 font-medium text-gray-600">
+              Order status: {orderStatusLabel(order.status)}
             </p>
           </div>
 

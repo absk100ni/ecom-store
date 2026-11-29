@@ -36,7 +36,7 @@ function ensureCashfreeLoaded(): Promise<void> {
 type Step = 'address' | 'review' | 'payment' | 'success' | 'payment-pending';
 
 export default function CheckoutPage() {
-  const { isAuth, cart, cartTotal, setCart, guestCart, guestCartTotal, clearGuestCart, replaceGuestCart } = useStore();
+  const { isAuth, user, cart, cartTotal, setCart, guestCart, guestCartTotal, clearGuestCart, replaceGuestCart, pendingCoupon, setPendingCoupon } = useStore();
   const navigate = useNavigate();
   const isGuest = !isAuth;
   const activeCart = isGuest ? guestCart : cart;
@@ -55,6 +55,14 @@ export default function CheckoutPage() {
   const [couponCode, setCouponCode] = useState('');
   const [couponDiscount, setCouponDiscount] = useState(0);
   const [successData, setSuccessData] = useState<any>(null);
+  // Items are snapshotted when the order is placed so the purchase event has
+  // data even though the cart is emptied before the success screen renders.
+  const [purchasedItems, setPurchasedItems] = useState<any[]>([]);
+  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('');
+  // Signed-in customers arriving by URL/refresh have an empty in-memory cart
+  // until the server cart loads; do not bounce them to /cart before that.
+  const [serverCartLoaded, setServerCartLoaded] = useState(!isAuth);
   const [stripePayData, setStripePayData] = useState<any>(null);
   const [retryingPayment, setRetryingPayment] = useState(false);
   const [checkoutAvailable, setCheckoutAvailable] = useState<boolean | null>(null);
@@ -80,6 +88,34 @@ export default function CheckoutPage() {
         setGuestCheckoutEnabled(false);
       });
   }, []);
+
+  // Signed-in customers: prefill from saved addresses (default first) or the
+  // profile so they do not retype what the store already knows.
+  useEffect(() => {
+    if (!isAuth) return;
+    api.getAddresses()
+      .then((response) => {
+        const list = response.data.addresses || [];
+        setSavedAddresses(list);
+        const preferred = list.find((item: any) => item.is_default) || list[0];
+        if (preferred) {
+          setSelectedAddressId(preferred.id);
+          setAddr({ name: preferred.name || '', line1: preferred.line1 || '', line2: preferred.line2 || '', city: preferred.city || '', state: preferred.state || '', pincode: preferred.pincode || '', phone: preferred.phone || '' });
+        } else if (user) {
+          setAddr((current) => ({ ...current, name: current.name || user.name || '', phone: current.phone || user.phone || '' }));
+        }
+      })
+      .catch(() => {});
+  }, [isAuth]);
+
+  // Coupon applied on the cart page is re-validated here once per (code, total).
+  const validatedCouponRef = useRef('');
+  useEffect(() => {
+    const key = `${pendingCoupon}:${activeTotal}`;
+    if (!pendingCoupon || couponCode || activeTotal <= 0 || validatedCouponRef.current === key) return;
+    validatedCouponRef.current = key;
+    validateCheckoutCoupon(pendingCoupon);
+  }, [pendingCoupon, activeTotal]);
 
   useEffect(() => {
     if (!isGuest || step !== 'review' || !turnstileSiteKey || import.meta.env.DEV) return;
@@ -109,7 +145,8 @@ export default function CheckoutPage() {
             );
           }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => setServerCartLoaded(true));
     } else {
       const stored = useStore.getState().guestCart;
       if (stored.length > 0) {
@@ -142,10 +179,12 @@ export default function CheckoutPage() {
       const res = await api.applyCoupon(code, activeTotal);
       setCouponCode(code);
       setCouponDiscount(res.data.discount || 0);
+      setPendingCoupon(code);
       toast.success(`Coupon ${code} applied! You save ₹${((res.data.discount || 0) / 100).toLocaleString('en-IN')}`);
     } catch (err: any) {
       setCouponCode('');
       setCouponDiscount(0);
+      setPendingCoupon('');
       toast.error(err.response?.data?.error || 'Invalid coupon code');
     }
   };
@@ -203,10 +242,9 @@ export default function CheckoutPage() {
             await api.verifyPayment({ gateway: 'cashfree', order_id: oid });
           }
           toast.success('🎉 Payment successful! Order confirmed.');
-          isGuest ? clearGuestCart() : setCart([], 0);
-          setStep('success');
-        } catch {
-          toast.error('Payment verification failed.');
+          handlePaymentSuccess();
+        } catch (error: any) {
+          toast.error(error.response?.data?.error || 'Payment verification failed.');
           setStep('review');
         }
       } else {
@@ -214,7 +252,7 @@ export default function CheckoutPage() {
           const r = isGuest
             ? await api.guestAbandonOrder(oid, guestAccessToken || '')
             : await api.abandonOrder(oid);
-          if (r.data?.paid) { isGuest ? clearGuestCart() : setCart([], 0); setStep('success'); return; }
+          if (r.data?.paid) { handlePaymentSuccess(); return; }
           if (r.data?.abandoned) resetIdempotencyKey();
         } catch { /* sweeper fallback */ }
         toast('Payment not completed — your cart is unchanged.', { icon: 'ℹ️' });
@@ -232,7 +270,7 @@ export default function CheckoutPage() {
       const r = isGuest
         ? await api.guestAbandonOrder(oid, guestAccessToken || '')
         : await api.abandonOrder(oid);
-      if (r.data?.paid) { isGuest ? clearGuestCart() : setCart([], 0); setStep('success'); return; }
+      if (r.data?.paid) { handlePaymentSuccess(); return; }
       if (r.data?.abandoned) resetIdempotencyKey();
     } catch { /* order voids via expiry sweeper as fallback */ }
     toast('Payment not completed — your cart is unchanged.', { icon: 'ℹ️' });
@@ -240,6 +278,8 @@ export default function CheckoutPage() {
   };
 
   const handlePaymentSuccess = () => {
+    setPurchasedItems(activeCart);
+    setPendingCoupon('');
     isGuest ? clearGuestCart() : setCart([], 0);
     setStep('success');
   };
@@ -315,7 +355,10 @@ export default function CheckoutPage() {
             onSuccess: handlePaymentSuccess,
             onDismiss: () => handlePaymentDismiss(oid, gt),
             onVerifyFail: () => { setStep('review'); },
-          }, gt).catch(() => { setStep('review'); });
+          }, gt).catch((error: any) => {
+            toast.error(error?.message || 'Payment window could not be opened. Please try again.');
+            handlePaymentDismiss(oid, gt);
+          });
         } else if (payData.gateway === 'cashfree' && payData.payment_session_id) {
           openCashfree(payData, oid, onum, gt);
         } else if (payData.gateway === 'mock' && import.meta.env.DEV) {
@@ -349,7 +392,10 @@ export default function CheckoutPage() {
             onSuccess: handlePaymentSuccess,
             onDismiss: () => handlePaymentDismiss(oid),
             onVerifyFail: () => { setStep('review'); },
-          }).catch(() => { setStep('review'); });
+          }).catch((error: any) => {
+            toast.error(error?.message || 'Payment window could not be opened. Please try again.');
+            handlePaymentDismiss(oid);
+          });
         } else if (gateway === 'cashfree' && payData.payment_session_id) {
           openCashfree(payData, oid, onum);
         } else if (gateway === 'mock' && import.meta.env.DEV) {
@@ -412,14 +458,14 @@ export default function CheckoutPage() {
 
   // Fire purchase event exactly once per order.
   useEffect(() => {
-    if (step === 'success' && orderId && activeCart.length > 0) {
+    if (step === 'success' && orderId && purchasedItems.length > 0) {
       trackPurchase(
         orderId,
         successData?.total || total,
-        activeCart.map((i: any) => ({ id: i.product_id || i.id, name: i.name || i.product_name || '', pricePaise: i.price || 0, qty: i.quantity || 1 }))
+        purchasedItems.map((i: any) => ({ id: i.product_id || i.id, name: i.name || i.product_name || '', pricePaise: i.price || 0, qty: i.quantity || 1 }))
       );
     }
-  }, [step, orderId]);
+  }, [step, orderId, purchasedItems.length]);
 
   if (isGuest && guestCheckoutEnabled === true && !turnstileSiteKey && !import.meta.env.DEV) {
     return <div className="max-w-xl mx-auto px-4 py-16 text-center"><AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" /><h2 className="mt-4 text-xl font-bold">Guest checkout is temporarily unavailable</h2><p className="mt-2 text-gray-600">Please sign in with Google to continue securely.</p><Link to="/login?redirect=/checkout" className="btn-primary mt-6 inline-block">Sign in</Link></div>;
@@ -431,6 +477,9 @@ export default function CheckoutPage() {
     return <Navigate to="/login?redirect=/checkout" replace />;
   }
 
+  if (isAuth && !serverCartLoaded && activeCart.length === 0) {
+    return <div className="min-h-[50vh] flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary-600" /></div>;
+  }
   // Redirect to cart if empty (direct URL access) -- works for both guest and authed
   if (activeCart.length === 0 && !orderId && step !== 'success' && step !== 'payment-pending' && step !== 'payment') {
     return <Navigate to="/cart" />;
@@ -563,6 +612,22 @@ export default function CheckoutPage() {
                 <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2 mb-6">
                   <MapPin className="w-5 h-5 text-primary-600" /> Shipping Address
                 </h2>
+                {savedAddresses.length > 0 && (
+                  <div className="mb-5">
+                    <p className="text-sm font-medium text-gray-700 mb-2">Deliver to a saved address</p>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {savedAddresses.map((saved: any) => (
+                        <button type="button" key={saved.id}
+                          onClick={() => { setSelectedAddressId(saved.id); setAddr({ name: saved.name || '', line1: saved.line1 || '', line2: saved.line2 || '', city: saved.city || '', state: saved.state || '', pincode: saved.pincode || '', phone: saved.phone || '' }); }}
+                          className={`text-left rounded-xl border p-3 text-sm ${selectedAddressId === saved.id ? 'border-primary-500 bg-primary-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                          <p className="font-semibold text-gray-900">{saved.name}{saved.is_default && <span className="ml-2 text-[10px] uppercase text-primary-700">default</span>}</p>
+                          <p className="text-gray-600 line-clamp-2">{saved.line1}{saved.line2 ? `, ${saved.line2}` : ''}, {saved.city}, {saved.state} - {saved.pincode}</p>
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-gray-500 mt-2">Or edit the details below.</p>
+                  </div>
+                )}
                 <div className="space-y-4">
                   <div>
                     <label htmlFor="checkout-name" className="block text-sm font-medium text-gray-700 mb-1">Full Name *</label>
@@ -742,11 +807,10 @@ export default function CheckoutPage() {
                             await api.verifyPayment(verification);
                           }
                           toast.success('🎉 Payment successful! Order confirmed.');
-                          isGuest ? clearGuestCart() : setCart([], 0);
                           setStripePayData(null);
-                          setStep('success');
-                        } catch {
-                          toast.error('Payment verification failed. Please contact support.');
+                          handlePaymentSuccess();
+                        } catch (error: any) {
+                          toast.error(error.response?.data?.error || 'Payment verification failed. Please contact support.');
                           setStripePayData(null);
                           setStep('review');
                         }
@@ -785,6 +849,12 @@ export default function CheckoutPage() {
                   <span className="text-gray-500">Subtotal</span>
                   <span className="font-medium">₹{(activeTotal / 100).toLocaleString('en-IN')}</span>
                 </div>
+                {couponDiscount > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-green-600">Discount ({couponCode})</span>
+                    <span className="text-green-600 font-medium">-₹{(couponDiscount / 100).toLocaleString('en-IN')}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Shipping</span>
                   <span className={`font-medium ${shippingCost === 0 ? 'text-green-600' : ''}`}>

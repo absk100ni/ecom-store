@@ -28,12 +28,18 @@ export default function WishlistPage() {
       await api.removeFromWishlist(productId);
       setItems((prev) => prev.filter((i) => (i.product_id || i.id) !== productId));
       toast.success('Removed from wishlist');
-    } catch {
-      toast.error('Failed to remove');
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Could not remove this item');
     }
   };
 
   const handleMoveToCart = async (item: any) => {
+    const product = item.product || item;
+    if ((product.variants || []).length > 0) {
+      // An option must be chosen first; the product page handles that.
+      navigate(`/p/${product.slug || item.product_id || item.id}`);
+      return;
+    }
     try {
       await api.addToCart(item.product_id || item.id, 1);
       await api.removeFromWishlist(item.product_id || item.id);
@@ -41,8 +47,8 @@ export default function WishlistPage() {
       const c = await api.getCart();
       useStore.getState().setCart(c.data.cart?.items || [], c.data.total || 0);
       toast.success('Moved to cart!');
-    } catch {
-      toast.error('Failed to move to cart');
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Could not move this item to the cart');
     }
   };
 

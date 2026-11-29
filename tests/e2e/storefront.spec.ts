@@ -307,6 +307,94 @@ test('delivered customer can submit a return request', async ({ page }) => {
   await expect(page.getByText('Return requested')).toBeVisible();
 });
 
+test('purchase event fires after a successful checkout', async ({ page }) => {
+  // trackPurchase guards on sessionStorage; assert the guard key is written for the order.
+  await page.goto('/p/led-work-light');
+  await page.getByRole('button', { name: 'Add to cart' }).first().click();
+  await page.goto('/cart');
+  await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
+  await page.getByLabel('Full Name *').fill('A Customer');
+  await page.getByLabel('Address Line 1 *').fill('10 Market Road');
+  await page.getByLabel('City *').fill('Faridabad');
+  await page.getByLabel('State *').fill('Haryana');
+  await page.getByLabel('Pincode *').fill('121003');
+  await page.getByLabel('Phone *').fill('9999999999');
+  await page.getByRole('button', { name: /Continue to Review/ }).click();
+  await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
+  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
+  await expect(page.getByRole('heading', { name: 'Order Placed Successfully!' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('purchase_tracked_order-guest-1'))).toBe('1');
+});
+
+test('coupon applied in the cart carries into checkout', async ({ page }) => {
+  const validations: number[] = [];
+  await page.route('**/api/v1/coupons/validate', async (route) => {
+    validations.push(route.request().postDataJSON().subtotal);
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ valid: true, discount: 10000 }) });
+  });
+  await page.goto('/p/led-work-light');
+  await page.getByRole('button', { name: 'Add to cart' }).first().click();
+  await page.goto('/cart');
+  await page.getByPlaceholder('Enter code').fill('save100');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByText('Saving ₹100')).toBeVisible();
+  await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
+  await page.getByLabel('Full Name *').fill('A Customer');
+  await page.getByLabel('Address Line 1 *').fill('10 Market Road');
+  await page.getByLabel('City *').fill('Faridabad');
+  await page.getByLabel('State *').fill('Haryana');
+  await page.getByLabel('Pincode *').fill('121003');
+  await page.getByLabel('Phone *').fill('9999999999');
+  await page.getByRole('button', { name: /Continue to Review/ }).click();
+  await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
+  // Coupon is already applied on the review step, and the discount line is shown.
+  await expect(page.getByText('SAVE100').first()).toBeVisible();
+  await expect(page.getByText('Discount (SAVE100)')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Pay ₹1,199/ })).toBeVisible();
+  expect(validations.length).toBeGreaterThanOrEqual(2);
+});
+
+test('signed-in checkout prefills the default saved address', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  await page.route('**/api/v1/user/addresses', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses: [
+    { id: 'address-2', name: 'Office', line1: '5 Industrial Area', city: 'Gurugram', state: 'Haryana', pincode: '122001', phone: '8888888888', is_default: false },
+    { id: 'address-1', name: 'A Customer', line1: '10 Market Road', line2: 'Sector 7', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999', is_default: true },
+  ] }) }));
+  await page.route('**/api/v1/cart', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cart: { items: [{ product_id: product.id, name: product.name, price: product.price, quantity: 1, stock: 4, available: true, advance_percent: 20 }] }, total: product.price }) }));
+  await page.goto('/checkout');
+  await expect(page.getByLabel('Full Name *')).toHaveValue('A Customer');
+  await expect(page.getByLabel('Pincode *')).toHaveValue('121003');
+  await expect(page.getByLabel('Address Line 2')).toHaveValue('Sector 7');
+  await page.getByRole('button', { name: /Office/ }).click();
+  await expect(page.getByLabel('Pincode *')).toHaveValue('122001');
+  await expect(page.getByLabel('Phone *')).toHaveValue('8888888888');
+});
+
+test('cancelled order with a pending refund never shows payment due', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  const cancelled = { id: 'order-cancelled', order_number: 'ORD-50001', status: 'cancelled', payment_status: 'refund_pending', payment_plan: 'partial', total: 129900, advance_amount: 26000, cod_amount: 103900, refund_requested_amount: 26000, cancel_reason: 'Cancelled by customer', created_at: '2026-11-14T10:00:00Z', items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' } };
+  await page.route('**/api/v1/orders', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ orders: [cancelled] }) }));
+  await page.route('**/api/v1/orders/order-cancelled', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cancelled) }));
+  await page.route('**/api/v1/orders/order-cancelled/tracking', async (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"none"}' }));
+  await page.route('**/api/v1/orders/order-cancelled/return', async (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"none"}' }));
+  await page.goto('/orders');
+  await expect(page.getByText('Refund in progress')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Complete Payment' })).toHaveCount(0);
+  await page.goto('/orders/order-cancelled');
+  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible();
+  await expect(page.getByText('Refund in Progress')).toBeVisible();
+  await expect(page.getByText('Online Payment Due')).toHaveCount(0);
+  await expect(page.getByText('COD Due')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Complete Payment' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cancel order' })).toHaveCount(0);
+});
+
 test('rejected return does not block a new return request', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
