@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Navigate, Link, useNavigate } from 'react-router-dom';
-import { Package, ChevronRight, Home, Calendar, MapPin, CreditCard, Truck, Eye, Loader2 } from 'lucide-react';
+import { Package, ChevronRight, Home, Calendar, MapPin, CreditCard, Truck, Eye, Loader2, AlertTriangle } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
@@ -21,6 +21,7 @@ export default function OrdersPage() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
 
@@ -28,7 +29,7 @@ export default function OrdersPage() {
     if (isAuth) {
       api.getOrders()
         .then((r) => setOrders(r.data.orders || []))
-        .catch(() => {})
+        .catch(() => setLoadError('Orders could not be loaded. Please try again.'))
         .finally(() => setLoading(false));
     }
   }, [isAuth]);
@@ -107,6 +108,8 @@ export default function OrdersPage() {
             </div>
           ))}
         </div>
+      ) : loadError ? (
+        <div className="text-center py-20"><AlertTriangle className="w-14 h-14 text-amber-500 mx-auto mb-4" /><h2 className="text-xl font-bold">Orders unavailable</h2><p className="mt-2 text-gray-600">{loadError}</p></div>
       ) : orders.length === 0 ? (
         <div className="text-center py-20">
           <Package className="w-20 h-20 text-gray-200 mx-auto mb-4" />

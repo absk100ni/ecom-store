@@ -78,8 +78,8 @@ export function openRazorpayModal(opts: OpenRazorpayOpts) {
         }
         toast.success('🎉 Payment successful! Order confirmed.');
         onSuccess();
-      } catch {
-        toast.error('Payment verification failed. Please contact support.');
+      } catch (error: any) {
+        toast.error(error.response?.data?.error || 'Payment verification failed. Please contact support.');
         onVerifyFail();
       }
     },

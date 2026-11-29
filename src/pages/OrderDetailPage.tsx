@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
-import { Package, Home, ChevronRight, MapPin, CreditCard, Truck, CheckCircle, Clock, Circle, FileText, RotateCcw, X, XCircle, Loader2 } from 'lucide-react';
+import { Package, Home, ChevronRight, MapPin, CreditCard, Truck, CheckCircle, Clock, Circle, FileText, RotateCcw, X, XCircle, Loader2, AlertTriangle } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
@@ -13,6 +13,7 @@ const TIMELINE_STEPS = ['placed', 'confirmed', 'shipped', 'out_for_delivery', 'd
 const STEP_LABELS: Record<string, string> = {
   placed: 'Order Placed', confirmed: 'Confirmed', shipped: 'Shipped',
   out_for_delivery: 'Out for Delivery', delivered: 'Delivered',
+  delivery_failed: 'Delivery needs attention', rto_in_transit: 'Returning to sender', rto_delivered: 'Returned to sender',
 };
 
 export default function OrderDetailPage() {
@@ -21,9 +22,10 @@ export default function OrderDetailPage() {
   const [order, setOrder] = useState<any>(null);
   const [tracking, setTracking] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [returnRequest, setReturnRequest] = useState<any>(null);
   const [showReturnModal, setShowReturnModal] = useState(false);
-  const [returnForm, setReturnForm] = useState<{ type: 'return' | 'replacement'; items: { product_id: string; quantity: number }[]; reason: string }>({ type: 'return', items: [], reason: '' });
+  const [returnForm, setReturnForm] = useState<{ type: 'return' | 'replacement'; items: { product_id: string; variant_id?: string; qty: number }[]; reason: string }>({ type: 'return', items: [], reason: '' });
   const [submittingReturn, setSubmittingReturn] = useState(false);
   const [payingOrder, setPayingOrder] = useState(false);
   const [cancellingOrder, setCancellingOrder] = useState(false);
@@ -40,7 +42,7 @@ export default function OrderDetailPage() {
           setTracking(tr.data);
           setReturnRequest(ret.data?.return_request || null);
         })
-        .catch(() => {})
+        .catch(() => setLoadError('Order details could not be loaded. Please try again.'))
         .finally(() => setLoading(false));
     }
   }, [isAuth, id]);
@@ -53,6 +55,10 @@ export default function OrderDetailPage() {
         <div className="card p-6"><div className="h-6 shimmer rounded w-48 mb-4" /><div className="h-40 shimmer rounded" /></div>
       </div>
     );
+  }
+
+  if (loadError) {
+    return <div className="max-w-4xl mx-auto px-4 py-20 text-center"><AlertTriangle className="w-12 h-12 text-amber-500 mx-auto mb-4" /><h2 className="text-xl font-bold">Order details unavailable</h2><p className="mt-2 text-gray-600">{loadError}</p></div>;
   }
 
   if (!order) {
@@ -76,6 +82,7 @@ export default function OrderDetailPage() {
   const trackingEvents = tracking?.events || [];
 
   const isPaid = order.payment_status === 'paid' || order.payment_status === 'completed';
+  const invoiceAvailable = isPaid && !(paymentPlan === 'partial' && codAmount > 0 && !order.cod_collected);
   const isPendingPayment = order.payment_status !== 'paid' && order.payment_status !== 'completed'
     && status !== 'cancelled' && status !== 'delivered' && status !== 'expired';
   const isDelivered = status === 'delivered';
@@ -128,7 +135,7 @@ export default function OrderDetailPage() {
       const res = await api.getInvoiceHtml(id!);
       const blob = new Blob([res.data], { type: 'text/html' });
       const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
+      window.open(url, '_blank', 'noopener,noreferrer');
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch {
       toast.error('Failed to download invoice');
@@ -146,7 +153,11 @@ export default function OrderDetailPage() {
     }
     setSubmittingReturn(true);
     try {
-      const res = await api.createReturnRequest(id!, returnForm);
+      const payload = {
+        type: returnForm.type,
+        items: returnForm.items.map((item) => ({ ...item, reason: returnForm.reason.trim() })),
+      };
+      const res = await api.createReturnRequest(id!, payload);
       setReturnRequest(res.data?.return_request || res.data);
       setShowReturnModal(false);
       toast.success('Return request submitted successfully');
@@ -157,13 +168,13 @@ export default function OrderDetailPage() {
     }
   };
 
-  const toggleReturnItem = (productId: string, maxQty: number) => {
+  const toggleReturnItem = (productId: string, variantId: string | undefined, maxQty: number) => {
     setReturnForm(prev => {
-      const existing = prev.items.find(i => i.product_id === productId);
+      const existing = prev.items.find(i => i.product_id === productId && (i.variant_id || '') === (variantId || ''));
       if (existing) {
-        return { ...prev, items: prev.items.filter(i => i.product_id !== productId) };
+        return { ...prev, items: prev.items.filter(i => !(i.product_id === productId && (i.variant_id || '') === (variantId || ''))) };
       }
-      return { ...prev, items: [...prev.items, { product_id: productId, quantity: maxQty }] };
+      return { ...prev, items: [...prev.items, { product_id: productId, variant_id: variantId, qty: maxQty }] };
     });
   };
 
@@ -197,7 +208,7 @@ export default function OrderDetailPage() {
       <div className="space-y-6">
         {/* Action Buttons */}
         <div className="flex flex-wrap gap-3">
-          {isPaid && (
+          {invoiceAvailable && (
             <button onClick={handleDownloadInvoice} className="btn-secondary flex items-center gap-2 text-sm">
               <FileText className="w-4 h-4" /> Download Invoice
             </button>
@@ -222,6 +233,12 @@ export default function OrderDetailPage() {
 
         {/* Return Status Banner */}
         {returnStatusBanner}
+        {['delivery_failed', 'rto_in_transit', 'rto_delivered'].includes(status) && (
+          <div className="card p-4 border-l-4 border-amber-500 bg-amber-50">
+            <p className="text-sm font-semibold text-amber-900">{STEP_LABELS[status]}</p>
+            <p className="mt-1 text-xs text-amber-800">Please check the latest tracking event or contact support with your order number.</p>
+          </div>
+        )}
 
         {/* Status Timeline */}
         <div className="card p-6">
@@ -369,10 +386,12 @@ export default function OrderDetailPage() {
                 <div className="space-y-2">
                   {items.map((item: any) => {
                     const pid = item.product_id || item.id;
-                    const selected = returnForm.items.some(i => i.product_id === pid);
+                    const variantId = item.variant_id || '';
+                    const lineKey = `${pid}:${variantId}`;
+                    const selected = returnForm.items.some(i => i.product_id === pid && (i.variant_id || '') === variantId);
                     return (
-                      <label key={pid} className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer ${selected ? 'border-primary-500 bg-primary-50' : 'border-gray-200'}`}>
-                        <input type="checkbox" checked={selected} onChange={() => toggleReturnItem(pid, item.quantity)} className="rounded" />
+                      <label key={lineKey} className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer ${selected ? 'border-primary-500 bg-primary-50' : 'border-gray-200'}`}>
+                        <input type="checkbox" checked={selected} onChange={() => toggleReturnItem(pid, variantId || undefined, item.quantity)} className="rounded" />
                         <span className="text-sm text-gray-900 flex-1 line-clamp-1">{item.name || item.product_name}</span>
                         <span className="text-xs text-gray-500">Qty: {item.quantity}</span>
                       </label>

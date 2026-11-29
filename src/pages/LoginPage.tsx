@@ -19,7 +19,7 @@ export default function LoginPage() {
   const { setAuth } = useStore();
   const [searchParams] = useSearchParams();
   const requestedRedirect = searchParams.get('redirect') || '/';
-  const redirectTo = requestedRedirect.startsWith('/') && !requestedRedirect.startsWith('//') ? requestedRedirect : '/';
+  const redirectTo = requestedRedirect.startsWith('/') && !requestedRedirect.startsWith('//') && !requestedRedirect.includes('\\') && !/[\u0000-\u001F]/.test(requestedRedirect) ? requestedRedirect : '/';
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
   useEffect(() => {
@@ -152,7 +152,7 @@ export default function LoginPage() {
             <p className="text-sm text-gray-500 mt-1">Login to your {STORE_NAME} account</p>
           </div>
 
-          {/* P1-3: Phone login only when VITE_ENABLE_PHONE_LOGIN=true */}
+          {/* Phone login is controlled by the server-side feature flag. */}
           {phoneLoginEnabled && (
             <>
               {step === 'phone' ? (

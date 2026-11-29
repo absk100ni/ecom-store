@@ -28,8 +28,8 @@ export default function RefundPolicyPage() {
         <ol>
           <li>Go to <strong>My Orders</strong> → select the order → click <strong>"Request Return"</strong>.</li>
           <li>Choose Return (refund) or Replacement, select items and quantity, and provide a reason.</li>
-          <li>Our team will review your request within 2 business days.</li>
-          <li>If approved, we will arrange a reverse pickup or provide shipping instructions.</li>
+          <li>Our team will review the submitted items, quantities, and reason.</li>
+          <li>Approval records eligibility only. Refund or replacement processing begins after the returned item is received and verified, unless support explicitly confirms another arrangement.</li>
         </ol>
 
         <h2>3. Refund Method & Timeline</h2>
@@ -42,7 +42,7 @@ export default function RefundPolicyPage() {
         <h2>4. Non-Returnable Items</h2>
         <p>The following categories are not eligible for return/replacement unless defective on arrival:</p>
         <ul>
-          <li>Items marked "Non-Returnable" on the product page.</li>
+          <li>Categories explicitly identified by support as non-returnable before purchase.</li>
           <li>Opened software, digital products, or consumables.</li>
           <li>Items damaged due to misuse, negligence, or unauthorized modifications.</li>
         </ul>

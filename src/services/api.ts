@@ -107,6 +107,9 @@ export const guestCreateOrder = (data: any, idempotencyKey: string) => api.post(
 export const guestCreatePayment = (orderId: string, guestToken: string) => api.post('/guest/payment/create', { order_id: orderId, guest_token: guestToken });
 export const guestVerifyPayment = (data: any) => api.post('/guest/payment/verify', data);
 export const guestAbandonOrder = (orderId: string, guestToken: string) => api.post(`/guest/orders/${orderId}/abandon`, { guest_token: guestToken });
+export const guestCancelOrder = (orderId: string, guestToken: string, reason: string) => api.post(`/guest/orders/${orderId}/cancel`, { guest_token: guestToken, reason });
+export const guestCreateReturn = (orderId: string, guestToken: string, data: any) => api.post(`/guest/orders/${orderId}/return`, { ...data, guest_token: guestToken });
+export const guestGetInvoiceHtml = (orderId: string, guestToken: string) => api.get(`/guest/orders/${orderId}/invoice`, { headers: { 'X-Guest-Token': guestToken }, responseType: 'text' });
 export const guestTrackOrder = (orderNumber: string, phone: string) => api.get('/guest/orders/track', { params: { order_number: orderNumber, phone } });
 
 export default api;

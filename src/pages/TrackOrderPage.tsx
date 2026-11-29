@@ -1,17 +1,22 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Package, Truck, CheckCircle, Clock, ChevronRight, Home, MapPin, CreditCard, AlertCircle } from 'lucide-react';
+import { Search, Package, Truck, CheckCircle, Clock, ChevronRight, Home, MapPin, CreditCard, AlertCircle, FileText, RotateCcw, XCircle, Loader2 } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import * as api from '../services/api';
 import toast from 'react-hot-toast';
 import { STORE_NAME } from '../config/constants';
 import { getGuestOrders, removeGuestOrder, GuestOrderRef } from '../utils/guestOrders';
+import { retryRazorpayPayment } from '../lib/razorpay';
 
 interface TrackedOrder {
+  order_id: string;
   order_number: string;
   status: string;
   payment_status: string;
-  items: { product_id: string; name: string; variant_label?: string; quantity: number; price: number; image?: string }[];
+  payment_plan?: string;
+  cod_collected?: boolean;
+  delivered_at?: string;
+  items: { product_id: string; variant_id?: string; name: string; variant_label?: string; quantity: number; price: number; image?: string }[];
   total: number;
   advance_amount: number;
   cod_amount: number;
@@ -28,6 +33,7 @@ const STATUS_STEPS = [
 
 function getStatusIndex(status: string): number {
   const s = status?.toLowerCase() || '';
+  if (s.includes('delivery_failed') || s.includes('rto') || s.includes('cancel')) return -1;
   if (s.includes('deliver')) return 3;
   if (s.includes('ship') || s.includes('transit')) return 2;
   if (s.includes('confirm') || s.includes('processing')) return 1;
@@ -41,14 +47,20 @@ export default function TrackOrderPage() {
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [recentOrders, setRecentOrders] = useState<GuestOrderRef[]>(getGuestOrders());
+  const [activeRef, setActiveRef] = useState<GuestOrderRef | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [showReturn, setShowReturn] = useState(false);
+  const [returnReason, setReturnReason] = useState('');
 
   const trackOrder = async (onum: string, ph: string) => {
     setLoading(true);
     setNotFound(false);
     setOrder(null);
+    setActiveRef(null);
     try {
       const res = await api.guestTrackOrder(onum, ph);
       setOrder(res.data);
+      setActiveRef(getGuestOrders().find((ref) => ref.order_number === onum && ref.phone === ph) || null);
     } catch (err: any) {
       if (err.response?.status === 404) {
         setNotFound(true);
@@ -76,6 +88,82 @@ export default function TrackOrderPage() {
     setOrderNumber(ref.order_number);
     setPhone(ref.phone);
     trackOrder(ref.order_number, ref.phone);
+  };
+
+  const guestCredentials = () => {
+    const orderId = activeRef?.order_id || order?.order_id;
+    const token = activeRef?.guest_token;
+    return orderId && token ? { orderId, token } : null;
+  };
+
+  const handleRetryPayment = async () => {
+    const credentials = guestCredentials();
+    if (!credentials || !order) return;
+    setActionLoading(true);
+    try {
+      const opened = await retryRazorpayPayment(credentials.orderId, order.order_number, {
+        onSuccess: () => { setActionLoading(false); trackOrder(order.order_number, phone); },
+        onDismiss: () => setActionLoading(false),
+        onVerifyFail: () => setActionLoading(false),
+      }, credentials.token);
+      if (!opened) {
+        toast.error('Payment gateway is unavailable');
+        setActionLoading(false);
+      }
+    } catch {
+      toast.error('Payment could not be started');
+      setActionLoading(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    const credentials = guestCredentials();
+    if (!credentials || !order || !window.confirm('Cancel this order?')) return;
+    setActionLoading(true);
+    try {
+      await api.guestCancelOrder(credentials.orderId, credentials.token, 'Cancelled by guest customer');
+      toast.success('Order cancelled');
+      await trackOrder(order.order_number, phone);
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Order could not be cancelled');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleInvoice = async () => {
+    const credentials = guestCredentials();
+    if (!credentials) return;
+    setActionLoading(true);
+    try {
+      const response = await api.guestGetInvoiceHtml(credentials.orderId, credentials.token);
+      const url = URL.createObjectURL(new Blob([response.data], { type: 'text/html' }));
+      window.open(url, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Invoice is not available');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleReturn = async () => {
+    const credentials = guestCredentials();
+    if (!credentials || !order || !returnReason.trim()) return;
+    setActionLoading(true);
+    try {
+      await api.guestCreateReturn(credentials.orderId, credentials.token, {
+        type: 'return',
+        items: order.items.map((item) => ({ product_id: item.product_id, variant_id: item.variant_id, qty: item.quantity, reason: returnReason.trim() })),
+      });
+      toast.success('Return request submitted');
+      setShowReturn(false);
+      setReturnReason('');
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Return request could not be submitted');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const statusIdx = order ? getStatusIndex(order.status) : -1;
@@ -176,6 +264,12 @@ export default function TrackOrderPage() {
       {/* Order Result */}
       {order && (
         <div className="space-y-4">
+          {['delivery_failed', 'rto_in_transit', 'rto_delivered', 'cancelled'].includes(order.status) && (
+            <div className="card border-l-4 border-amber-500 bg-amber-50 p-4">
+              <p className="font-semibold text-amber-900 capitalize">{order.status.replace(/_/g, ' ')}</p>
+              <p className="mt-1 text-sm text-amber-800">This order needs attention. Review the latest courier event or contact support with the order number.</p>
+            </div>
+          )}
           {/* Status Timeline */}
           <div className="card p-6">
             <div className="flex items-center justify-between mb-4">
@@ -231,9 +325,9 @@ export default function TrackOrderPage() {
                 <p className="text-xs text-gray-500 mb-1">Total</p>
                 <p className="font-bold text-gray-900">₹{(order.total / 100).toLocaleString('en-IN')}</p>
               </div>
-              <div className="bg-green-50 rounded-xl p-3 text-center">
-                <p className="text-xs text-gray-500 mb-1">Paid Online</p>
-                <p className="font-bold text-green-700">₹{(order.advance_amount / 100).toLocaleString('en-IN')}</p>
+              <div className={order.payment_status === 'paid' ? 'bg-green-50 rounded-xl p-3 text-center' : 'bg-amber-50 rounded-xl p-3 text-center'}>
+                <p className="text-xs text-gray-500 mb-1">{order.payment_status === 'paid' ? 'Paid Online' : 'Online Payment Due'}</p>
+                <p className={order.payment_status === 'paid' ? 'font-bold text-green-700' : 'font-bold text-amber-700'}>₹{(order.advance_amount / 100).toLocaleString('en-IN')}</p>
               </div>
               {order.cod_amount > 0 && (
                 <div className="bg-amber-50 rounded-xl p-3 text-center">
@@ -246,6 +340,37 @@ export default function TrackOrderPage() {
               Payment status: {order.payment_status}
             </p>
           </div>
+
+          {guestCredentials() && (
+            <div className="card p-5">
+              <h3 className="font-bold text-gray-900 text-sm mb-3">Order actions</h3>
+              <div className="flex flex-wrap gap-2">
+                {order.payment_status === 'pending' && order.status === 'placed' && (
+                  <button onClick={handleRetryPayment} disabled={actionLoading} className="btn-primary text-sm flex items-center gap-2"><CreditCard className="w-4 h-4" /> Complete payment</button>
+                )}
+                {['placed', 'confirmed'].includes(order.status) && (
+                  <button onClick={handleCancel} disabled={actionLoading} className="btn-secondary text-sm text-red-700 flex items-center gap-2"><XCircle className="w-4 h-4" /> Cancel order</button>
+                )}
+                {order.payment_status === 'paid' && !(order.payment_plan === 'partial' && order.cod_amount > 0 && !order.cod_collected) && (
+                  <button onClick={handleInvoice} disabled={actionLoading} className="btn-secondary text-sm flex items-center gap-2"><FileText className="w-4 h-4" /> Download invoice</button>
+                )}
+                {order.status === 'delivered' && (
+                  <button onClick={() => setShowReturn(true)} disabled={actionLoading} className="btn-secondary text-sm flex items-center gap-2"><RotateCcw className="w-4 h-4" /> Request return</button>
+                )}
+              </div>
+              {actionLoading && <p className="mt-3 text-xs text-gray-500 flex items-center gap-2"><Loader2 className="w-3 h-3 animate-spin" /> Processing...</p>}
+              {showReturn && (
+                <div className="mt-4 border-t pt-4">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Reason for returning all listed items</label>
+                  <textarea className="input-field min-h-[80px]" value={returnReason} onChange={(event) => setReturnReason(event.target.value)} />
+                  <div className="mt-3 flex gap-2">
+                    <button onClick={handleReturn} disabled={actionLoading || !returnReason.trim()} className="btn-primary text-sm">Submit return</button>
+                    <button onClick={() => setShowReturn(false)} className="btn-secondary text-sm">Cancel</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Items */}
           <div className="card p-5">

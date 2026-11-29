@@ -15,6 +15,7 @@ test('disabled checkout preserves browsing and cart but blocks order creation', 
     const path = url.pathname.replace(/^.*\/api\/v1/, '');
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/checkout/status') return json({ enabled: false });
+    if (path === '/feature-flags') return json({ flags: { website_maintenance: false, phone_login_enabled: false, guest_checkout_enabled: true } });
     if (path === '/products/control-test-product') return json(product);
     if (path === '/shipping/serviceability/121003') return json({ serviceable: true });
     if (path === '/guest/orders' && request.method() === 'POST') { orderCalls++; return json({ error: 'Checkout is temporarily unavailable', code: 'ECHK001' }, 503); }

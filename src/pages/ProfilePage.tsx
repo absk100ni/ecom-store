@@ -14,7 +14,7 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [phoneLoginEnabled, setPhoneLoginEnabled] = useState(false);
   const [showAddAddress, setShowAddAddress] = useState(false);
   const [editingAddress, setEditingAddress] = useState<any>(null);
   const [linkPhoneStep, setLinkPhoneStep] = useState<'idle' | 'phone' | 'otp'>('idle');
@@ -28,7 +28,6 @@ export default function ProfilePage() {
           const p = pr.data.user || pr.data;
           setProfile(p);
           setName(p.name || '');
-          setEmail(p.email || '');
           setAddresses(ar.data.addresses || ar.data || []);
         })
         .catch(() => {})
@@ -36,12 +35,18 @@ export default function ProfilePage() {
     }
   }, [isAuth]);
 
+  useEffect(() => {
+    api.getFeatureFlags()
+      .then((response) => setPhoneLoginEnabled(response.data.flags?.phone_login_enabled === true))
+      .catch(() => setPhoneLoginEnabled(false));
+  }, []);
+
   if (!isAuth) return <Navigate to="/login?redirect=/account" />;
 
   const handleUpdateProfile = async () => {
     try {
-      await api.updateProfile({ name, email });
-      setProfile({ ...profile, name, email });
+      await api.updateProfile({ name });
+      setProfile({ ...profile, name });
       setEditingName(false);
       toast.success('Profile updated!');
     } catch (err: any) {
@@ -151,10 +156,6 @@ export default function ProfilePage() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
                 <input className="input-field" value={name} onChange={(e) => setName(e.target.value)} />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-                <input className="input-field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-              </div>
               <div className="flex gap-2">
                 <button onClick={handleUpdateProfile} className="btn-primary text-sm">Save</button>
                 <button onClick={() => setEditingName(false)} className="btn-secondary text-sm">Cancel</button>
@@ -182,7 +183,7 @@ export default function ProfilePage() {
           )}
 
           {/* Link Phone */}
-          {!profile?.phone && linkPhoneStep !== 'idle' && (
+          {phoneLoginEnabled && !profile?.phone && linkPhoneStep !== 'idle' && (
             <div className="mt-4 border-t pt-4">
               {linkPhoneStep === 'phone' && (
                 <div className="flex gap-2">
@@ -200,7 +201,7 @@ export default function ProfilePage() {
               )}
             </div>
           )}
-          {!profile?.phone && linkPhoneStep === 'idle' && (
+          {phoneLoginEnabled && !profile?.phone && linkPhoneStep === 'idle' && (
             <button onClick={() => setLinkPhoneStep('phone')} className="mt-3 text-sm text-primary-600 hover:underline flex items-center gap-1">
               <Phone className="w-3.5 h-3.5" /> Link Phone Number
             </button>
