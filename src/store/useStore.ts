@@ -21,7 +21,11 @@ function loadGuestCart(): CartItem[] {
   }
 }
 function saveGuestCart(items: CartItem[]) {
-  localStorage.setItem(GUEST_CART_KEY, JSON.stringify(items));
+  // Private mode / quota errors must not break the click handler; the in-memory
+  // cart still works for the session.
+  try {
+    localStorage.setItem(GUEST_CART_KEY, JSON.stringify(items));
+  } catch { /* storage unavailable */ }
 }
 
 interface Store {
@@ -44,6 +48,10 @@ interface Store {
 
   /** Unified cart count (server when authed, local when guest) */
   totalCartCount: () => number;
+
+  /** Coupon applied on the cart page, carried into checkout (re-validated there). */
+  pendingCoupon: string;
+  setPendingCoupon: (code: string) => void;
 }
 
 function computeGuestTotals(items: CartItem[]) {
@@ -61,8 +69,13 @@ export const useStore = create<Store>((set, get) => ({
   token: localStorage.getItem('token'),
   isAuth: !!localStorage.getItem('token'),
   cart: [], cartTotal: 0, cartCount: 0,
-  setAuth: (user, token) => { localStorage.setItem('token', token); localStorage.setItem('user', JSON.stringify(user)); set({ user, token, isAuth: true }); },
-  logout: () => { localStorage.removeItem('token'); localStorage.removeItem('user'); set({ user: null, token: null, isAuth: false }); },
+  setAuth: (user, token) => {
+    try { localStorage.setItem('token', token); localStorage.setItem('user', JSON.stringify(user)); } catch { /* storage unavailable */ }
+    set({ user, token, isAuth: true });
+  },
+  logout: () => { localStorage.removeItem('token'); localStorage.removeItem('user'); set({ user: null, token: null, isAuth: false, cart: [], cartTotal: 0, cartCount: 0 }); },
+  pendingCoupon: '',
+  setPendingCoupon: (code) => set({ pendingCoupon: code.trim().toUpperCase() }),
   setCart: (items, total) => set({ cart: items, cartTotal: total, cartCount: items.reduce((s, i) => s + i.quantity, 0) }),
 
   // ── Guest cart ──

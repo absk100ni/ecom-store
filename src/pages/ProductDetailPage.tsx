@@ -96,7 +96,7 @@ export default function ProductDetailPage() {
     }
     if (!isAuth) {
       // Guest: add to local cart then go to cart
-      const added = useStore.getState().addToGuestCart({ product_id: product.id, variant_id: selectedVariantId || undefined, variant_label: selectedVariantLabel || undefined, name: product.name, price: effectivePrice, image: product.thumbnail, stock: effectiveStock, quantity: qty });
+      const added = useStore.getState().addToGuestCart({ product_id: product.id, variant_id: selectedVariantId || undefined, variant_label: selectedVariantLabel || undefined, name: product.name, price: effectivePrice, image: product.thumbnail, stock: effectiveStock, advance_percent: product.advance_percent, quantity: qty });
       if (!added) {
         toast.error(`Only ${effectiveStock} available in stock`);
         return;
@@ -110,7 +110,7 @@ export default function ProductDetailPage() {
       useStore.getState().setCart(c.data.cart?.items || [], c.data.total || 0);
       navigate('/cart');
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || 'Failed');
+      toast.error(err?.response?.data?.error || 'Could not add this product to the cart');
     }
   };
 
@@ -144,9 +144,12 @@ export default function ProductDetailPage() {
     const shareUrl = `${window.location.origin}/p/${product.slug || product.id}`;
     if (navigator.share) {
       navigator.share({ title: product.name, url: shareUrl }).catch(() => {});
+    } else if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(shareUrl)
+        .then(() => toast.success('Product link copied — paste it in your reel/video comments!'))
+        .catch(() => toast(`Share this link: ${shareUrl}`));
     } else {
-      navigator.clipboard.writeText(shareUrl);
-      toast.success('Product link copied — paste it in your reel/video comments!');
+      toast(`Share this link: ${shareUrl}`);
     }
   };
 
