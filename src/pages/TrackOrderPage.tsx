@@ -16,6 +16,8 @@ interface TrackedOrder {
   payment_plan?: string;
   cod_collected?: boolean;
   delivered_at?: string;
+  credit_notes?: { number: string; amount: number }[];
+  invoice_number?: string;
   items: { product_id: string; variant_id?: string; name: string; variant_label?: string; quantity: number; price: number; image?: string }[];
   total: number;
   advance_amount: number;
@@ -142,6 +144,22 @@ export default function TrackOrderPage() {
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (error: any) {
       toast.error(error.response?.data?.error || 'Invoice is not available');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCreditNote = async (number: string) => {
+    const credentials = guestCredentials();
+    if (!credentials) return;
+    setActionLoading(true);
+    try {
+      const response = await api.guestGetCreditNoteHtml(credentials.orderId, number, credentials.token);
+      const url = URL.createObjectURL(new Blob([response.data], { type: 'text/html' }));
+      window.open(url, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Credit note is not available');
     } finally {
       setActionLoading(false);
     }
@@ -351,9 +369,12 @@ export default function TrackOrderPage() {
                 {['placed', 'confirmed'].includes(order.status) && (
                   <button onClick={handleCancel} disabled={actionLoading} className="btn-secondary text-sm text-red-700 flex items-center gap-2"><XCircle className="w-4 h-4" /> Cancel order</button>
                 )}
-                {order.payment_status === 'paid' && !(order.payment_plan === 'partial' && order.cod_amount > 0 && !order.cod_collected) && (
+                {(order.invoice_number || (order.payment_status === 'paid' && !(order.payment_plan === 'partial' && order.cod_amount > 0 && !order.cod_collected))) && (
                   <button onClick={handleInvoice} disabled={actionLoading} className="btn-secondary text-sm flex items-center gap-2"><FileText className="w-4 h-4" /> Download invoice</button>
                 )}
+                {(order.credit_notes || []).map((note) => (
+                  <button key={note.number} onClick={() => handleCreditNote(note.number)} disabled={actionLoading} className="btn-secondary text-sm flex items-center gap-2"><FileText className="w-4 h-4" /> Credit note {note.number}</button>
+                ))}
                 {order.status === 'delivered' && (
                   <button onClick={() => setShowReturn(true)} disabled={actionLoading} className="btn-secondary text-sm flex items-center gap-2"><RotateCcw className="w-4 h-4" /> Request return</button>
                 )}

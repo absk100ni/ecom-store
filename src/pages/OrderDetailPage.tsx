@@ -82,7 +82,7 @@ export default function OrderDetailPage() {
   const trackingEvents = tracking?.events || [];
 
   const isPaid = order.payment_status === 'paid' || order.payment_status === 'completed';
-  const invoiceAvailable = isPaid && !(paymentPlan === 'partial' && codAmount > 0 && !order.cod_collected);
+  const invoiceAvailable = !!order.invoice_number || (isPaid && !(paymentPlan === 'partial' && codAmount > 0 && !order.cod_collected));
   const isPendingPayment = order.payment_status !== 'paid' && order.payment_status !== 'completed'
     && status !== 'cancelled' && status !== 'delivered' && status !== 'expired';
   const isDelivered = status === 'delivered';
@@ -139,6 +139,18 @@ export default function OrderDetailPage() {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch {
       toast.error('Failed to download invoice');
+    }
+  };
+
+  const handleDownloadCreditNote = async (number: string) => {
+    try {
+      const res = await api.getCreditNoteHtml(id!, number);
+      const blob = new Blob([res.data], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      toast.error('Failed to download credit note');
     }
   };
 
@@ -213,6 +225,11 @@ export default function OrderDetailPage() {
               <FileText className="w-4 h-4" /> Download Invoice
             </button>
           )}
+          {(order.credit_notes || []).map((note: any) => (
+            <button key={note.number} onClick={() => handleDownloadCreditNote(note.number)} className="btn-secondary flex items-center gap-2 text-sm">
+              <FileText className="w-4 h-4" /> Credit Note {note.number}
+            </button>
+          ))}
           {isPendingPayment && (
             <button onClick={handleCompletePayment} disabled={payingOrder} className="btn-primary flex items-center gap-2 text-sm">
               {payingOrder ? <><Loader2 className="w-4 h-4 animate-spin" /> Processing...</> : <><CreditCard className="w-4 h-4" /> Complete Payment</>}
