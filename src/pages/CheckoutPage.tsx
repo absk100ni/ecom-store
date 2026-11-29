@@ -314,9 +314,9 @@ export default function CheckoutPage() {
         } else if (payData.gateway === 'cashfree' && payData.payment_session_id) {
           openCashfree(payData, oid, onum, gt);
         } else if (payData.gateway === 'mock' && import.meta.env.DEV) {
+          await api.guestVerifyPayment({ gateway: 'mock', order_id: oid, guest_token: gt });
           toast.success('Development order placed with mock payment');
-          clearGuestCart();
-          setStep('success');
+          handlePaymentSuccess();
         } else {
           throw new Error('Payment gateway is unavailable');
         }
@@ -347,9 +347,9 @@ export default function CheckoutPage() {
         } else if (gateway === 'cashfree' && payData.payment_session_id) {
           openCashfree(payData, oid, onum);
         } else if (gateway === 'mock' && import.meta.env.DEV) {
+          await api.verifyPayment({ gateway: 'mock', order_id: oid });
           toast.success('Development order placed with mock payment');
-          setCart([], 0);
-          setStep('success');
+          handlePaymentSuccess();
         } else {
           throw new Error('Payment gateway is unavailable');
         }
