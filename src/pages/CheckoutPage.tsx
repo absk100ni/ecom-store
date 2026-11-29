@@ -119,7 +119,7 @@ export default function CheckoutPage() {
             const product = response.data;
             const variant = item.variant_id ? (product.variants || []).find((option: any) => option.id === item.variant_id) : null;
             if ((product.variants || []).length > 0 && !variant) return { ...item, stock: 0, available: false };
-            return { ...item, name: product.name, price: variant?.price > 0 ? variant.price : product.price, variant_label: variant ? `${variant.name}: ${variant.value}` : undefined, image: product.thumbnail, stock: variant ? Math.min(product.stock, variant.stock) : product.stock, available: product.is_active !== false };
+            return { ...item, name: product.name, price: variant?.price > 0 ? variant.price : product.price, variant_label: variant ? `${variant.name}: ${variant.value}` : undefined, image: product.thumbnail, stock: variant ? Math.min(product.stock, variant.stock) : product.stock, advance_percent: product.advance_percent, available: product.is_active !== false };
           } catch {
             return { ...item, stock: 0, available: false };
           }
@@ -290,8 +290,10 @@ export default function CheckoutPage() {
         // Persist locally so the guest can re-find this order on /track even
         // after closing the webview (order number is otherwise unrecoverable).
         saveGuestOrder({
+          order_id: oid,
           order_number: onum,
           phone: addr.phone,
+          guest_token: gt,
           total: order.total || order.Total || 0,
           created_at: new Date().toISOString(),
         });

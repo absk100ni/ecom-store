@@ -72,7 +72,7 @@ export default function ProductDetailPage() {
     }
     if (!isAuth) {
       // Guest: local cart
-      const ok = useStore.getState().addToGuestCart({ product_id: product.id, variant_id: selectedVariantId || undefined, variant_label: selectedVariantLabel || undefined, name: product.name, price: effectivePrice, image: product.thumbnail, stock: effectiveStock, quantity: qty });
+      const ok = useStore.getState().addToGuestCart({ product_id: product.id, variant_id: selectedVariantId || undefined, variant_label: selectedVariantLabel || undefined, name: product.name, price: effectivePrice, image: product.thumbnail, stock: effectiveStock, advance_percent: product.advance_percent, quantity: qty });
       if (!ok) { toast.error(`Only ${effectiveStock} available in stock`); return; }
       toast.success(`Added ${qty} item(s) to cart!`);
       trackAddToCart(product.id, product.name || '', effectivePrice || 0, qty);
@@ -399,7 +399,7 @@ export default function ProductDetailPage() {
           {/* Partial payment hint */}
           {effectivePrice > 100000 && (
             <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mt-3">
-              Pay ₹{Math.ceil((effectivePrice * (product.advance_percent || 20)) / 100 / 100).toLocaleString('en-IN')} online, with the remaining amount due on delivery
+              Pay ₹{Math.ceil((effectivePrice * (product.advance_percent ?? 20)) / 100 / 100).toLocaleString('en-IN')} online, with the remaining amount due on delivery
             </p>
           )}
         </div>

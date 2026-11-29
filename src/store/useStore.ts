@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-interface CartItem { product_id: string; variant_id?: string; variant_label?: string; name: string; price: number; quantity: number; image?: string; stock?: number; available?: boolean; }
+interface CartItem { product_id: string; variant_id?: string; variant_label?: string; name: string; price: number; quantity: number; image?: string; stock?: number; available?: boolean; advance_percent?: number; }
 interface User { id: string; phone: string; name?: string; }
 
 // ── Guest (local) cart helpers ──
@@ -79,9 +79,9 @@ export const useStore = create<Store>((set, get) => ({
     if (currentQty + addQty > stock) return false; // stock cap
     let updated: CartItem[];
     if (existing) {
-      updated = guestCart.map((i) => i.product_id === item.product_id && (i.variant_id || '') === (item.variant_id || '') ? { ...i, quantity: i.quantity + addQty, stock: item.stock } : i);
+      updated = guestCart.map((i) => i.product_id === item.product_id && (i.variant_id || '') === (item.variant_id || '') ? { ...i, quantity: i.quantity + addQty, stock: item.stock, advance_percent: item.advance_percent } : i);
     } else {
-      updated = [...guestCart, { product_id: item.product_id, variant_id: item.variant_id, variant_label: item.variant_label, name: item.name, price: item.price, image: item.image, stock: item.stock, quantity: addQty }];
+      updated = [...guestCart, { product_id: item.product_id, variant_id: item.variant_id, variant_label: item.variant_label, name: item.name, price: item.price, image: item.image, stock: item.stock, advance_percent: item.advance_percent, quantity: addQty }];
     }
     saveGuestCart(updated);
     set({ guestCart: updated, ...computeGuestTotals(updated) });

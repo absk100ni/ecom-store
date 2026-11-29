@@ -19,7 +19,7 @@ export default function LoginPage() {
   const { setAuth } = useStore();
   const [searchParams] = useSearchParams();
   const requestedRedirect = searchParams.get('redirect') || '/';
-  const redirectTo = requestedRedirect.startsWith('/') && !requestedRedirect.startsWith('//') ? requestedRedirect : '/';
+  const redirectTo = requestedRedirect.startsWith('/') && !requestedRedirect.startsWith('//') && !requestedRedirect.includes('\\') && !/[\u0000-\u001F]/.test(requestedRedirect) ? requestedRedirect : '/';
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
   useEffect(() => {

@@ -7,8 +7,10 @@ const KEY = 'guest_orders';
 const MAX_ENTRIES = 10;
 
 export interface GuestOrderRef {
+  order_id?: string;
   order_number: string;
   phone: string;
+  guest_token?: string;
   total: number; // paise
   created_at: string; // ISO
 }

@@ -185,6 +185,50 @@ test('guest tracking renders the backend shipment contract', async ({ page }) =>
   await expect(page.getByText('Left the warehouse')).toBeVisible();
 });
 
+test('guest can securely request a return from local order history', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('guest_orders', JSON.stringify([{
+    order_id: 'guest-delivered', order_number: 'ORD-GUEST-1', phone: '9999999999', guest_token: 'guest-secret', total: 129900, created_at: new Date().toISOString(),
+  }])));
+  await page.route('**/api/v1/guest/orders/track**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    order_id: 'guest-delivered', order_number: 'ORD-GUEST-1', status: 'delivered', payment_status: 'paid', payment_plan: 'full', cod_collected: false,
+    total: 129900, advance_amount: 129900, cod_amount: 0, created_at: new Date().toISOString(), delivered_at: new Date().toISOString(),
+    items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], tracking: null,
+  }) }));
+  let returnPayload: any;
+  await page.route('**/api/v1/guest/orders/guest-delivered/return', async (route) => {
+    returnPayload = route.request().postDataJSON();
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ return_request: { id: 'return-guest', status: 'requested' } }) });
+  });
+  await page.goto('/track');
+  await page.getByRole('button', { name: /ORD-GUEST-1/ }).click();
+  await expect(page.getByRole('button', { name: 'Download invoice' })).toBeVisible();
+  await page.getByRole('button', { name: 'Request return' }).click();
+  await page.locator('textarea').fill('Product arrived damaged');
+  await page.getByRole('button', { name: 'Submit return' }).click();
+  await expect.poll(() => returnPayload?.guest_token).toBe('guest-secret');
+  expect(returnPayload.items[0]).toMatchObject({ product_id: product.id, qty: 1, reason: 'Product arrived damaged' });
+});
+
+test('guest can securely cancel an eligible order from local order history', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('guest_orders', JSON.stringify([{
+    order_id: 'guest-confirmed', order_number: 'ORD-GUEST-2', phone: '9999999999', guest_token: 'guest-secret-2', total: 129900, created_at: new Date().toISOString(),
+  }])));
+  await page.route('**/api/v1/guest/orders/track**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    order_id: 'guest-confirmed', order_number: 'ORD-GUEST-2', status: 'confirmed', payment_status: 'paid', payment_plan: 'full',
+    total: 129900, advance_amount: 129900, cod_amount: 0, created_at: new Date().toISOString(), items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], tracking: null,
+  }) }));
+  let cancelPayload: any;
+  await page.route('**/api/v1/guest/orders/guest-confirmed/cancel', async (route) => {
+    cancelPayload = route.request().postDataJSON();
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'Order cancelled' }) });
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.goto('/track');
+  await page.getByRole('button', { name: /ORD-GUEST-2/ }).click();
+  await page.getByRole('button', { name: 'Cancel order' }).click();
+  await expect.poll(() => cancelPayload?.guest_token).toBe('guest-secret-2');
+});
+
 test('signed-in customer can cancel an eligible order', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
