@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingCart, Package, Minus, Plus, Trash2, Tag, ArrowRight, ShoppingBag, ChevronRight, Home, Truck, Shield } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
@@ -8,9 +8,9 @@ import toast from 'react-hot-toast';
 import { STORE_NAME, getShippingCost, FREE_SHIPPING_THRESHOLD } from '../config/constants';
 
 export default function CartPage() {
-  const { cart, cartTotal, isAuth, setCart, guestCart, guestCartTotal, updateGuestCartQty, removeFromGuestCart, replaceGuestCart } = useStore();
+  const { cart, cartTotal, isAuth, setCart, guestCart, guestCartTotal, updateGuestCartQty, removeFromGuestCart, replaceGuestCart, pendingCoupon, setPendingCoupon } = useStore();
   const navigate = useNavigate();
-  const [couponCode, setCouponCode] = useState('');
+  const [couponCode, setCouponCode] = useState(pendingCoupon);
   const [couponApplied, setCouponApplied] = useState(false);
   const [discount, setDiscount] = useState(0);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -64,8 +64,8 @@ export default function CartPage() {
       await api.updateCartQty(productId, newQty, variantId);
       const c = await api.getCart();
       setCart(c.data.cart?.items || [], c.data.total || 0);
-    } catch {
-      toast.error('Failed to update');
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'Quantity could not be updated');
     } finally {
       setUpdatingId(null);
     }
@@ -82,8 +82,8 @@ export default function CartPage() {
       const c = await api.getCart();
       setCart(c.data.cart?.items || [], c.data.total || 0);
       toast.success('Item removed');
-    } catch {
-      toast.error('Failed to remove');
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'Item could not be removed');
     }
   };
 
@@ -94,10 +94,12 @@ export default function CartPage() {
       const res = await api.applyCoupon(code, activeTotal);
       setDiscount(res.data.discount || 0);
       setCouponApplied(true);
+      setPendingCoupon(code); // checkout re-validates and applies it
       toast.success(`Coupon ${code} applied! You save ₹${((res.data.discount || 0) / 100).toLocaleString('en-IN')}`);
     } catch (err: any) {
       setCouponApplied(false);
       setDiscount(0);
+      setPendingCoupon('');
       toast.error(err.response?.data?.error || 'Invalid coupon code');
     }
   };
@@ -106,8 +108,20 @@ export default function CartPage() {
     setCouponCode('');
     setCouponApplied(false);
     setDiscount(0);
+    setPendingCoupon('');
     toast.success('Coupon removed');
   };
+
+  // A coupon carried over from a previous visit is re-validated once per
+  // (code, total) so the displayed discount is never stale, without hammering
+  // the rate-limited validate endpoint while the cart rehydrates.
+  const validatedRef = useRef('');
+  useEffect(() => {
+    const key = `${pendingCoupon}:${activeTotal}`;
+    if (!pendingCoupon || couponApplied || activeTotal <= 0 || validatedRef.current === key) return;
+    validatedRef.current = key;
+    applyCoupon();
+  }, [pendingCoupon, activeTotal]);
 
   const shipping = getShippingCost(activeTotal);
   const finalTotal = activeTotal - discount + shipping;

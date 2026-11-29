@@ -28,6 +28,7 @@ import ShippingPolicyPage from './pages/ShippingPolicyPage';
 import ContactPage from './pages/ContactPage';
 import TrackOrderPage from './pages/TrackOrderPage';
 import * as api from './services/api';
+import { useStore } from './store/useStore';
 
 // Analytics
 import { initAnalytics, trackPageView } from './lib/analytics';
@@ -66,6 +67,16 @@ function AppLayout() {
   useEffect(() => {
     initAnalytics();
   }, []);
+
+  // Hydrate the server cart once per session so the header badge is correct on
+  // the first page a signed-in customer opens, not only after visiting the cart.
+  const isAuth = useStore((state) => state.isAuth);
+  useEffect(() => {
+    if (!isAuth) return;
+    api.getCart()
+      .then((response) => useStore.getState().setCart(response.data.cart?.items || [], response.data.total || 0))
+      .catch(() => {});
+  }, [isAuth]);
 
   const trackingRoute = location.pathname === '/track';
   if (!trackingRoute && (maintenance === null || flagsUnavailable)) {

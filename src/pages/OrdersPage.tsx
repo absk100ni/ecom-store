@@ -7,13 +7,20 @@ import * as api from '../services/api';
 import toast from 'react-hot-toast';
 import { STORE_NAME } from '../config/constants';
 import { retryRazorpayPayment } from '../lib/razorpay';
+import { orderStatusLabel, paymentIsPending } from '../utils/orderStatus';
 
 const statusConfig: Record<string, { color: string; bg: string; icon: string }> = {
   placed: { color: 'text-yellow-700', bg: 'bg-yellow-50 border-yellow-200', icon: '📦' },
   confirmed: { color: 'text-blue-700', bg: 'bg-blue-50 border-blue-200', icon: '✅' },
+  processing: { color: 'text-blue-700', bg: 'bg-blue-50 border-blue-200', icon: '📦' },
   shipped: { color: 'text-indigo-700', bg: 'bg-indigo-50 border-indigo-200', icon: '🚚' },
+  out_for_delivery: { color: 'text-indigo-700', bg: 'bg-indigo-50 border-indigo-200', icon: '🚚' },
   delivered: { color: 'text-green-700', bg: 'bg-green-50 border-green-200', icon: '🎉' },
+  delivery_failed: { color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200', icon: '⚠️' },
+  rto_in_transit: { color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200', icon: '↩️' },
+  rto_delivered: { color: 'text-red-700', bg: 'bg-red-50 border-red-200', icon: '↩️' },
   cancelled: { color: 'text-red-700', bg: 'bg-red-50 border-red-200', icon: '❌' },
+  returned: { color: 'text-gray-700', bg: 'bg-gray-50 border-gray-200', icon: '↩️' },
 };
 
 export default function OrdersPage() {
@@ -36,18 +43,9 @@ export default function OrdersPage() {
 
   if (!isAuth) return <Navigate to="/login" />;
 
-  const isUnpaid = (order: any): boolean => {
-    const status = (order.status || '').toLowerCase();
-    const paymentStatus = (order.payment_status || '').toLowerCase();
-    // Show retry button when: payment not completed AND order not cancelled/delivered/expired
-    return (
-      paymentStatus !== 'paid' &&
-      paymentStatus !== 'completed' &&
-      status !== 'cancelled' &&
-      status !== 'delivered' &&
-      status !== 'expired'
-    );
-  };
+  // Only a placed order whose payment is still pending can be paid. Refunded,
+  // refund-pending, returned or closed orders never get a payment button.
+  const isUnpaid = (order: any): boolean => paymentIsPending(order);
 
   const handleCompletePayment = async (order: any) => {
     const oid = order.id || order.ID;
@@ -138,12 +136,18 @@ export default function OrdersPage() {
                           {order.order_number || `#${order.id?.slice(0, 8)}`}
                         </span>
                         <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border ${config.bg} ${config.color}`}>
-                          {config.icon} {order.status?.charAt(0).toUpperCase() + order.status?.slice(1)}
+                          {config.icon} {orderStatusLabel(order.status)}
                         </span>
                         {unpaid && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border bg-amber-50 border-amber-200 text-amber-700">
                             💳 Payment Pending
                           </span>
+                        )}
+                        {order.payment_status === 'refund_pending' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border bg-blue-50 border-blue-200 text-blue-700">Refund in progress</span>
+                        )}
+                        {order.payment_status === 'refunded' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border bg-blue-50 border-blue-200 text-blue-700">Refunded</span>
                         )}
                       </div>
                       <div className="flex items-center gap-4 text-xs text-gray-500">

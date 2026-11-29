@@ -53,8 +53,8 @@ export default function LoginPage() {
         toast.success('Welcome!');
       }
       navigate(redirectTo);
-    } catch {
-      toast.error('Google sign-in failed');
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Google sign-in failed. Please try again.');
     }
   }, [setAuth, navigate, redirectTo]);
 
@@ -89,8 +89,8 @@ export default function LoginPage() {
       toast.success('OTP sent to your phone!');
       if (r.data.otp) setOtp(r.data.otp);
       setStep('otp');
-    } catch {
-      toast.error('Failed to send OTP');
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Failed to send OTP');
     } finally {
       setLoading(false);
     }
@@ -125,8 +125,8 @@ export default function LoginPage() {
         toast.success(`Welcome to ${STORE_NAME}!`);
       }
       navigate(redirectTo);
-    } catch {
-      toast.error('Invalid OTP. Try again.');
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Invalid OTP. Try again.');
     } finally {
       setLoading(false);
     }
@@ -242,8 +242,14 @@ export default function LoginPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => toast.success('OTP resent!')}
-                      className="text-sm text-primary-600 hover:text-primary-700 font-medium"
+                      disabled={loading}
+                      onClick={async () => {
+                        setLoading(true);
+                        try { await api.sendOTP(phone); toast.success('OTP resent'); }
+                        catch (error: any) { toast.error(error.response?.data?.error || 'Could not resend OTP'); }
+                        finally { setLoading(false); }
+                      }}
+                      className="text-sm text-primary-600 hover:text-primary-700 font-medium disabled:opacity-50"
                     >
                       Resend OTP
                     </button>
@@ -251,10 +257,12 @@ export default function LoginPage() {
                 </form>
               )}
 
-              {/* Dev hint — only visible when phone login is enabled */}
-              <div className="mt-6 bg-amber-50 border border-amber-200 rounded-xl p-3 text-center">
-                <p className="text-xs text-amber-700 font-medium">🔧 Dev Mode: OTP is always <code className="bg-amber-100 px-1.5 py-0.5 rounded font-mono font-bold">123456</code></p>
-              </div>
+              {/* Dev hint — local development only, never in a production build */}
+              {import.meta.env.DEV && (
+                <div className="mt-6 bg-amber-50 border border-amber-200 rounded-xl p-3 text-center">
+                  <p className="text-xs text-amber-700 font-medium">🔧 Dev Mode: OTP is always <code className="bg-amber-100 px-1.5 py-0.5 rounded font-mono font-bold">123456</code></p>
+                </div>
+              )}
 
               {/* Divider */}
               <div className="relative flex items-center my-4">

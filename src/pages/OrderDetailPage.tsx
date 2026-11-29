@@ -9,6 +9,7 @@ import { openDocumentWindow, showDocument, closeDocumentWindow, documentErrorMes
 import { BUSINESS } from '../config/business';
 import { STORE_NAME } from '../config/constants';
 import { retryRazorpayPayment } from '../lib/razorpay';
+import { orderStatusLabel, CLOSED_STATUSES, paymentIsPending, onlinePaymentLabel } from '../utils/orderStatus';
 
 const TIMELINE_STEPS = ['placed', 'confirmed', 'shipped', 'out_for_delivery', 'delivered'];
 const STEP_LABELS: Record<string, string> = {
@@ -82,11 +83,15 @@ export default function OrderDetailPage() {
   const paymentPlan = order.payment_plan || 'full';
   const trackingEvents = tracking?.events || [];
 
-  const isPaid = order.payment_status === 'paid' || order.payment_status === 'completed';
+  const isPaid = order.payment_status === 'paid';
   const invoiceAvailable = !!order.invoice_number || (isPaid && !(paymentPlan === 'partial' && codAmount > 0 && !order.cod_collected));
-  const isPendingPayment = order.payment_status !== 'paid' && order.payment_status !== 'completed'
-    && status !== 'cancelled' && status !== 'delivered' && status !== 'expired';
+  // Only a placed order with a pending payment can still be paid. Refunded or
+  // refund-pending orders must never show a payment button.
+  const isPendingPayment = paymentIsPending(order);
   const isDelivered = status === 'delivered';
+  const isClosed = CLOSED_STATUSES.includes(status);
+  const onlineLabel = onlinePaymentLabel(order);
+  const toneClass = onlineLabel.tone === 'ok' ? 'text-green-700' : onlineLabel.tone === 'due' ? 'text-amber-700' : 'text-blue-700';
 
   const handleCompletePayment = async () => {
     setPayingOrder(true);
@@ -206,7 +211,9 @@ export default function OrderDetailPage() {
         <RotateCcw className="w-4 h-4" />
         <span className="text-sm font-semibold capitalize">Return {returnRequest.status}</span>
       </div>
-      {returnRequest.reason && <p className="text-xs text-gray-600 mt-1">Reason: {returnRequest.reason}</p>}
+      {(returnRequest.comment || returnRequest.items?.[0]?.reason) && <p className="text-xs text-gray-600 mt-1">Your reason: {returnRequest.comment || returnRequest.items?.[0]?.reason}</p>}
+      {returnRequest.status === 'rejected' && returnRequest.admin_note && <p className="text-xs text-red-700 mt-1">Store note: {returnRequest.admin_note}</p>}
+      {returnRequest.status === 'completed' && returnRequest.type === 'return' && <p className="text-xs text-gray-600 mt-1">Your refund is processed against the returned items; see credit notes above once issued.</p>}
     </div>
   );
 
@@ -252,6 +259,15 @@ export default function OrderDetailPage() {
             </button>
           )}
         </div>
+
+        {isClosed && (
+          <div className={`card p-4 border-l-4 ${status === 'cancelled' || status === 'expired' || status === 'abandoned' ? 'border-red-500 bg-red-50' : 'border-blue-500 bg-blue-50'}`}>
+            <p className="text-sm font-semibold text-gray-900">{orderStatusLabel(status)}</p>
+            {order.cancel_reason && <p className="mt-1 text-xs text-gray-600">{order.cancel_reason}</p>}
+            {order.payment_status === 'refund_pending' && <p className="mt-1 text-xs text-gray-600">Your refund of ₹{((order.refund_requested_amount || advanceAmount || order.total) / 100).toLocaleString('en-IN')} is being processed to the original payment method. It usually appears within 5-7 working days.</p>}
+            {order.payment_status === 'refunded' && <p className="mt-1 text-xs text-gray-600">₹{((order.refund_amount || 0) / 100).toLocaleString('en-IN')} has been refunded to the original payment method.</p>}
+          </div>
+        )}
 
         {/* Return Status Banner */}
         {returnStatusBanner}
@@ -352,13 +368,16 @@ export default function OrderDetailPage() {
               <div className="flex justify-between"><span className="text-gray-500">Total</span><span className="font-semibold">₹{((order.total || 0) / 100).toLocaleString('en-IN')}</span></div>
               {paymentPlan === 'partial' && (
                 <>
-                  <div className={`flex justify-between ${isPaid ? 'text-green-700' : 'text-amber-700'}`}><span>{isPaid ? 'Paid Online' : 'Online Payment Due'}</span><span className="font-semibold">₹{(advanceAmount / 100).toLocaleString('en-IN')}</span></div>
-                  <div className="flex justify-between text-amber-700"><span>COD Due</span><span className="font-semibold">₹{(codAmount / 100).toLocaleString('en-IN')}</span></div>
-                  {order.cod_collected && <p className="text-xs text-green-600 mt-1">✓ COD collected</p>}
+                  <div className={`flex justify-between ${toneClass}`}><span>{onlineLabel.label}</span><span className="font-semibold">₹{(advanceAmount / 100).toLocaleString('en-IN')}</span></div>
+                  {!isClosed && <div className="flex justify-between text-amber-700"><span>{order.cod_collected ? 'COD Collected' : 'COD Due on Delivery'}</span><span className="font-semibold">₹{(codAmount / 100).toLocaleString('en-IN')}</span></div>}
+                  {isClosed && status === 'cancelled' && codAmount > 0 && <p className="text-xs text-gray-500 mt-1">No cash on delivery is payable for a cancelled order.</p>}
                 </>
               )}
               {paymentPlan === 'full' && (
-                <div className={`flex justify-between ${isPaid ? 'text-green-700' : 'text-amber-700'}`}><span>{isPaid ? 'Paid Online' : 'Online Payment Due'}</span><span className="font-semibold">₹{((order.total || 0) / 100).toLocaleString('en-IN')}</span></div>
+                <div className={`flex justify-between ${toneClass}`}><span>{onlineLabel.label}</span><span className="font-semibold">₹{((order.total || 0) / 100).toLocaleString('en-IN')}</span></div>
+              )}
+              {(order.refund_amount || 0) > 0 && (
+                <div className="flex justify-between text-blue-700"><span>Refunded</span><span className="font-semibold">₹{(order.refund_amount / 100).toLocaleString('en-IN')}</span></div>
               )}
             </div>
           </div>
