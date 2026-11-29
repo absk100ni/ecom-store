@@ -98,6 +98,7 @@ export const deleteReview = (id: string) => api.delete(`/reviews/${id}`);
 export const createReturnRequest = (orderId: string, data: any) => api.post(`/orders/${orderId}/return`, data);
 export const getReturnRequest = (orderId: string) => api.get(`/orders/${orderId}/return`);
 export const getInvoiceHtml = (orderId: string) => api.get(`/orders/${orderId}/invoice`, { responseType: 'text' });
+export const getCreditNoteHtml = (orderId: string, number: string) => api.get(`/orders/${orderId}/credit-notes/${encodeURIComponent(number)}`, { responseType: 'text' });
 
 // Contact
 export const submitContact = (data: any) => api.post('/contact', data);
@@ -110,6 +111,7 @@ export const guestAbandonOrder = (orderId: string, guestToken: string) => api.po
 export const guestCancelOrder = (orderId: string, guestToken: string, reason: string) => api.post(`/guest/orders/${orderId}/cancel`, { guest_token: guestToken, reason });
 export const guestCreateReturn = (orderId: string, guestToken: string, data: any) => api.post(`/guest/orders/${orderId}/return`, { ...data, guest_token: guestToken });
 export const guestGetInvoiceHtml = (orderId: string, guestToken: string) => api.get(`/guest/orders/${orderId}/invoice`, { headers: { 'X-Guest-Token': guestToken }, responseType: 'text' });
+export const guestGetCreditNoteHtml = (orderId: string, number: string, guestToken: string) => api.get(`/guest/orders/${orderId}/credit-notes/${encodeURIComponent(number)}`, { headers: { 'X-Guest-Token': guestToken }, responseType: 'text' });
 export const guestTrackOrder = (orderNumber: string, phone: string) => api.get('/guest/orders/track', { params: { order_number: orderNumber, phone } });
 
 export default api;

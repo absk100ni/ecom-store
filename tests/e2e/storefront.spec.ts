@@ -94,6 +94,7 @@ async function mockStoreApi(page: Page) {
       return json({ order: { id: 'order-guest-1', order_number: 'ORD-10001', total: 129900, advance_amount: 26000, cod_amount: 103900 }, guest_token: 'guest-token' }, 201);
     }
     if (path === '/guest/payment/create' && method === 'POST') return json({ gateway: 'mock', order_id: 'order-guest-1', amount: 27000 });
+    if (path === '/guest/payment/verify' && method === 'POST') return json({ message: 'Payment verified', order_number: 'ORD-10001' });
     if (path === '/guest/orders/track' && method === 'GET') {
       return json({ order_number: 'ORD-10001', status: 'shipped', payment_status: 'paid', total: 134800, advance_amount: 27000, cod_amount: 107800, created_at: '2026-11-14T10:00:00Z', items: [{ name: product.name, quantity: 1, price: product.price, image: product.thumbnail }], tracking: { awb: 'AWB123', courier_name: 'Test Courier', events: [{ status: 'shipped', description: 'Left the warehouse', timestamp: '2026-11-14T12:00:00Z' }] } });
     }
@@ -156,6 +157,10 @@ test('product detail shows real reviews, gallery and courier result', async ({ p
 });
 
 test('guest can complete the guarded checkout journey', async ({ page }) => {
+  let mockVerificationCalls = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/api/v1/guest/payment/verify')) mockVerificationCalls++;
+  });
   await page.goto('/p/led-work-light');
   await page.getByRole('button', { name: 'Add to cart' }).first().click();
   await page.goto('/cart');
@@ -173,6 +178,7 @@ test('guest can complete the guarded checkout journey', async ({ page }) => {
   await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
   await expect(page.getByRole('heading', { name: 'Order Placed Successfully!' })).toBeVisible();
   await expect(page.getByText('ORD-10001', { exact: true })).toBeVisible();
+  await expect.poll(() => mockVerificationCalls).toBe(1);
 });
 
 test('guest tracking renders the backend shipment contract', async ({ page }) => {
