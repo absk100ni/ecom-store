@@ -267,6 +267,10 @@ export default function CheckoutPage() {
     }
     isSubmittingRef.current = true;
     setLoading(true);
+    // Set once the order exists. If payment setup then fails, the order is
+    // released (stock + coupon) so the customer can retry immediately instead of
+    // holding a pending order for the TTL window.
+    let placed: { oid: string; gt?: string } | null = null;
     try {
       let oid: string, onum: string, order: any;
 
@@ -287,6 +291,7 @@ export default function CheckoutPage() {
         setOrderId(oid);
         setOrderNumber(onum);
         setSuccessData(order);
+        placed = { oid, gt };
         // Persist locally so the guest can re-find this order on /track even
         // after closing the webview (order number is otherwise unrecoverable).
         saveGuestOrder({
@@ -329,6 +334,7 @@ export default function CheckoutPage() {
         setOrderId(oid);
         setOrderNumber(onum);
         setSuccessData(order);
+        placed = { oid };
 
         const payRes = await api.createPayment(oid);
         const payData = payRes.data;
@@ -361,7 +367,11 @@ export default function CheckoutPage() {
       }
       const message = err.response?.data?.error || err.message || 'Failed to place order';
       toast.error(message);
-      if (err.response?.status === 409 && message.toLowerCase().includes('price')) {
+      if (placed) {
+        // Order exists but payment never started: void it like a dismissed modal.
+        // If a payment actually landed concurrently, this shows the success screen.
+        await handlePaymentDismiss(placed.oid, placed.gt);
+      } else if (err.response?.status === 409 && message.toLowerCase().includes('price')) {
         navigate('/cart');
       } else if (err.response?.status === 409 && message.toLowerCase().includes('coupon')) {
         setCouponCode('');
