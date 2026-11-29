@@ -5,6 +5,7 @@ import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
 import toast from 'react-hot-toast';
+import { openDocumentWindow, showDocument, closeDocumentWindow, documentErrorMessage } from '../utils/openDocument';
 import { BUSINESS } from '../config/business';
 import { STORE_NAME } from '../config/constants';
 import { retryRazorpayPayment } from '../lib/razorpay';
@@ -135,26 +136,24 @@ export default function OrderDetailPage() {
   const canCancel = status === 'placed' || status === 'confirmed';
 
   const handleDownloadInvoice = async () => {
+    const win = openDocumentWindow(); // before any await, or the browser blocks the tab
     try {
       const res = await api.getInvoiceHtml(id!);
-      const blob = new Blob([res.data], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch {
-      toast.error('Failed to download invoice');
+      showDocument(win, res.data, `invoice-${order.invoice_number || orderNum}.html`);
+    } catch (error: any) {
+      closeDocumentWindow(win);
+      toast.error(documentErrorMessage(error, 'Failed to download invoice'));
     }
   };
 
   const handleDownloadCreditNote = async (number: string) => {
+    const win = openDocumentWindow();
     try {
       const res = await api.getCreditNoteHtml(id!, number);
-      const blob = new Blob([res.data], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch {
-      toast.error('Failed to download credit note');
+      showDocument(win, res.data, `credit-note-${number}.html`);
+    } catch (error: any) {
+      closeDocumentWindow(win);
+      toast.error(documentErrorMessage(error, 'Failed to download credit note'));
     }
   };
 

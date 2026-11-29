@@ -4,6 +4,7 @@ import { Search, Package, Truck, CheckCircle, Clock, ChevronRight, Home, MapPin,
 import { Helmet } from 'react-helmet-async';
 import * as api from '../services/api';
 import toast from 'react-hot-toast';
+import { openDocumentWindow, showDocument, closeDocumentWindow, documentErrorMessage } from '../utils/openDocument';
 import { STORE_NAME } from '../config/constants';
 import { getGuestOrders, removeGuestOrder, GuestOrderRef } from '../utils/guestOrders';
 import { retryRazorpayPayment } from '../lib/razorpay';
@@ -137,13 +138,13 @@ export default function TrackOrderPage() {
     const credentials = guestCredentials();
     if (!credentials) return;
     setActionLoading(true);
+    const win = openDocumentWindow(); // before any await, or the browser blocks the tab
     try {
       const response = await api.guestGetInvoiceHtml(credentials.orderId, credentials.token);
-      const url = URL.createObjectURL(new Blob([response.data], { type: 'text/html' }));
-      window.open(url, '_blank', 'noopener,noreferrer');
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      showDocument(win, response.data, `invoice-${order?.invoice_number || order?.order_number || credentials.orderId}.html`);
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Invoice is not available');
+      closeDocumentWindow(win);
+      toast.error(documentErrorMessage(error, 'Invoice is not available'));
     } finally {
       setActionLoading(false);
     }
@@ -153,13 +154,13 @@ export default function TrackOrderPage() {
     const credentials = guestCredentials();
     if (!credentials) return;
     setActionLoading(true);
+    const win = openDocumentWindow();
     try {
       const response = await api.guestGetCreditNoteHtml(credentials.orderId, number, credentials.token);
-      const url = URL.createObjectURL(new Blob([response.data], { type: 'text/html' }));
-      window.open(url, '_blank', 'noopener,noreferrer');
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      showDocument(win, response.data, `credit-note-${number}.html`);
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Credit note is not available');
+      closeDocumentWindow(win);
+      toast.error(documentErrorMessage(error, 'Credit note is not available'));
     } finally {
       setActionLoading(false);
     }
