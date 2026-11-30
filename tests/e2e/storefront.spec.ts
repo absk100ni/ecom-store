@@ -384,6 +384,21 @@ test('signed-in customer can add a validated address', async ({ page }) => {
   await expect(page.getByText('10 Market Road')).toBeVisible();
 });
 
+test('profile enforces a maximum of three saved addresses', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  const addresses = [1, 2, 3].map((number) => ({
+    id: `address-${number}`, name: `Address ${number}`, line1: `${number} Market Road`, city: 'Faridabad', state: 'Haryana', pincode: `12100${number}`, phone: `999999999${number}`, is_default: number === 1,
+  }));
+  await page.route('**/api/v1/user/addresses', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses }) }));
+  await page.goto('/account');
+  await expect(page.getByText('3/3 saved')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add New' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit Address 1 address' })).toBeVisible();
+});
+
 test('delivered customer can submit a return request', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
@@ -459,10 +474,66 @@ test('signed-in checkout prefills the default saved address', async ({ page }) =
   await expect(page.getByLabel(/Email address/)).toHaveValue('customer@example.com');
   await expect(page.getByLabel('Pincode *')).toHaveValue('121003');
   await expect(page.getByLabel('Address Line 2')).toHaveValue('Sector 7');
-  await page.getByRole('button', { name: /Office/ }).click();
+  await page.getByRole('button', { name: 'Deliver to Office' }).click();
   await expect(page.getByLabel('Pincode *')).toHaveValue('122001');
   await expect(page.getByLabel('Phone *')).toHaveValue('8888888888');
   await expect(page.getByLabel(/Email address/)).toHaveValue('customer@example.com');
+});
+
+test('logged-in checkout selects, edits and adds saved addresses up to three', async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999', email: 'customer@example.com' }));
+  });
+  let addresses: any[] = [
+    { id: 'home', name: 'Home', line1: '1 Home Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999', is_default: true },
+    { id: 'office', name: 'Office', line1: '2 Office Road', city: 'Gurugram', state: 'Haryana', pincode: '122001', phone: '8888888888', is_default: false },
+  ];
+  let updatedPayload: any;
+  let defaultID = '';
+  await page.route('**/api/v1/user/addresses**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses }) });
+    if (request.method() === 'POST') {
+      const saved = { ...request.postDataJSON(), id: 'third', is_default: false };
+      addresses = [...addresses, saved];
+      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ address: saved }) });
+    }
+    if (request.method() === 'PUT' && path.endsWith('/default')) {
+      const parts = path.split('/');
+      defaultID = parts[parts.length - 2] || '';
+      addresses = addresses.map((address) => ({ ...address, is_default: address.id === defaultID }));
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'Default address set' }) });
+    }
+    if (request.method() === 'PUT') {
+      updatedPayload = request.postDataJSON();
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'Address updated' }) });
+    }
+    return route.continue();
+  });
+  await page.route('**/api/v1/cart', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cart: { items: [{ product_id: product.id, name: product.name, price: product.price, quantity: 1, stock: 4, available: true }] }, total: product.price }) }));
+
+  await page.goto('/checkout');
+  await expect(page.getByLabel('Address Line 1 *')).toHaveValue('1 Home Road');
+  await page.getByRole('button', { name: 'Deliver to Office' }).click();
+  await expect(page.getByLabel('Address Line 1 *')).toHaveValue('2 Office Road');
+  await page.getByRole('button', { name: 'Edit Office address' }).click();
+  await page.getByLabel('Address Line 1 *').fill('22 Updated Office Road');
+  await page.getByRole('button', { name: 'Save changes to this address' }).click({ force: testInfo.project.name.includes('mobile') });
+  await expect.poll(() => updatedPayload?.line1).toBe('22 Updated Office Road');
+  await page.getByRole('button', { name: 'Make Office default' }).click();
+  await expect.poll(() => defaultID).toBe('office');
+
+  await page.getByRole('button', { name: '+ Add new' }).click();
+  await page.getByLabel('Address Line 1 *').fill('3 Third Road');
+  await page.getByLabel('City *').fill('Delhi');
+  await page.getByLabel('State *').fill('Delhi');
+  await page.getByLabel('Pincode *').fill('110001');
+  await page.getByLabel('Phone *').fill('7777777777');
+  await page.getByRole('button', { name: 'Save new address' }).click({ force: testInfo.project.name.includes('mobile') });
+  await expect(page.getByText('3/3 saved')).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ Add new' })).toHaveCount(0);
 });
 
 test('cancelled order with a pending refund never shows payment due', async ({ page }) => {
