@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Package, Truck, CheckCircle, Clock, ChevronRight, Home, MapPin, CreditCard, AlertCircle, FileText, RotateCcw, XCircle, Loader2 } from 'lucide-react';
+import { Search, Package, Truck, CheckCircle, Clock, ChevronRight, Home, MapPin, CreditCard, AlertCircle, FileText, RotateCcw, Loader2 } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import * as api from '../services/api';
 import toast from '../lib/toast';
@@ -128,21 +128,6 @@ export default function TrackOrderPage() {
       }
     } catch {
       toast.error('Payment could not be started');
-      setActionLoading(false);
-    }
-  };
-
-  const handleCancel = async () => {
-    const credentials = guestCredentials();
-    if (!credentials || !order || !window.confirm('Cancel this order?')) return;
-    setActionLoading(true);
-    try {
-      await api.guestCancelOrder(credentials.orderId, credentials.token, 'Cancelled by guest customer');
-      toast.success('Order cancelled');
-      await trackOrder(order.order_number, phone);
-    } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Order could not be cancelled');
-    } finally {
       setActionLoading(false);
     }
   };
@@ -408,9 +393,6 @@ export default function TrackOrderPage() {
               <div className="flex flex-wrap gap-2">
                 {order.payment_status === 'pending' && order.status === 'placed' && (
                   <button onClick={handleRetryPayment} disabled={actionLoading} className="btn-primary text-sm flex items-center gap-2"><CreditCard className="w-4 h-4" /> Complete payment</button>
-                )}
-                {['placed', 'confirmed'].includes(order.status) && (
-                  <button onClick={handleCancel} disabled={actionLoading} className="btn-secondary text-sm text-red-700 flex items-center gap-2"><XCircle className="w-4 h-4" /> Cancel order</button>
                 )}
                 {(order.invoice_number || (order.payment_status === 'paid' && !(order.payment_plan === 'partial' && order.cod_amount > 0 && !order.cod_collected))) && (
                   <button onClick={handleInvoice} disabled={actionLoading} className="btn-secondary text-sm flex items-center gap-2"><FileText className="w-4 h-4" /> Download invoice</button>

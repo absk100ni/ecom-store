@@ -363,7 +363,7 @@ test('guest can securely request a return from local order history', async ({ pa
   expect(returnPayload.items[0]).toMatchObject({ product_id: product.id, qty: 1, reason: 'Product arrived damaged' });
 });
 
-test('guest can securely cancel an eligible order from local order history', async ({ page }) => {
+test('guest customers cannot cancel orders from local history', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('guest_orders', JSON.stringify([{
     order_id: 'guest-confirmed', order_number: 'ORD-GUEST-2', phone: '9999999999', guest_token: 'guest-secret-2', total: 129900, created_at: new Date().toISOString(),
   }])));
@@ -371,27 +371,22 @@ test('guest can securely cancel an eligible order from local order history', asy
     order_id: 'guest-confirmed', order_number: 'ORD-GUEST-2', status: 'confirmed', payment_status: 'paid', payment_plan: 'full',
     total: 129900, advance_amount: 129900, cod_amount: 0, created_at: new Date().toISOString(), items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], tracking: null,
   }) }));
-  let cancelPayload: any;
-  await page.route('**/api/v1/guest/orders/guest-confirmed/cancel', async (route) => {
-    cancelPayload = route.request().postDataJSON();
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'Order cancelled' }) });
+  const cancelRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/guest/orders/guest-confirmed/cancel')) cancelRequests.push(request.url());
   });
-  page.on('dialog', (dialog) => dialog.accept());
   await page.goto('/track');
   await page.getByRole('button', { name: /ORD-GUEST-2/ }).click();
-  await page.getByRole('button', { name: 'Cancel order' }).click();
-  await expect.poll(() => cancelPayload?.guest_token).toBe('guest-secret-2');
+  await expect(page.getByRole('button', { name: 'Cancel order' })).toHaveCount(0);
+  expect(cancelRequests).toHaveLength(0);
 });
 
-test('signed-in customer can cancel an eligible order', async ({ page }) => {
+test('signed-in customers cannot cancel orders', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
     localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
   });
-  page.on('dialog', (dialog) => dialog.accept());
   await page.goto('/orders/order-1');
-  await page.getByRole('button', { name: 'Cancel order' }).click();
-  await expect(page.getByText('Order cancelled')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel order' })).toHaveCount(0);
 });
 

@@ -60,7 +60,6 @@ export const abandonOrder = (id: string) => api.post(`/orders/${id}/abandon`);
 export const getOrders = () => api.get('/orders');
 export const getOrder = (id: string) => api.get(`/orders/${id}`);
 export const getOrderTracking = (id: string) => api.get(`/orders/${id}/tracking`);
-export const cancelOrder = (id: string, reason: string) => api.post(`/orders/${id}/cancel`, { reason });
 
 // Payments
 export const createPayment = (orderId: string) => api.post('/payment/create', { order_id: orderId });
@@ -110,7 +109,6 @@ export const guestCreateOrder = (data: any, idempotencyKey: string) => api.post(
 export const guestCreatePayment = (orderId: string, guestToken: string) => api.post('/guest/payment/create', { order_id: orderId, guest_token: guestToken });
 export const guestVerifyPayment = (data: any) => api.post('/guest/payment/verify', data);
 export const guestAbandonOrder = (orderId: string, guestToken: string) => api.post(`/guest/orders/${orderId}/abandon`, { guest_token: guestToken });
-export const guestCancelOrder = (orderId: string, guestToken: string, reason: string) => api.post(`/guest/orders/${orderId}/cancel`, { guest_token: guestToken, reason });
 export const guestCreateReturn = (orderId: string, guestToken: string, data: any) => api.post(`/guest/orders/${orderId}/return`, { ...data, guest_token: guestToken });
 export const guestGetInvoiceHtml = (orderId: string, guestToken: string) => api.get(`/guest/orders/${orderId}/invoice`, { headers: { 'X-Guest-Token': guestToken }, responseType: 'text' });
 export const guestGetCreditNoteHtml = (orderId: string, number: string, guestToken: string) => api.get(`/guest/orders/${orderId}/credit-notes/${encodeURIComponent(number)}`, { headers: { 'X-Guest-Token': guestToken }, responseType: 'text' });

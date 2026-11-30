@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
-import { Package, Home, ChevronRight, MapPin, CreditCard, Truck, CheckCircle, Clock, Circle, FileText, RotateCcw, X, XCircle, Loader2, AlertTriangle } from 'lucide-react';
+import { Package, Home, ChevronRight, MapPin, CreditCard, Truck, CheckCircle, Clock, Circle, FileText, RotateCcw, X, Loader2, AlertTriangle } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
@@ -51,7 +51,6 @@ export default function OrderDetailPage() {
   const [returnForm, setReturnForm] = useState<{ type: 'return' | 'replacement'; items: { product_id: string; variant_id?: string; qty: number }[]; reason: string }>({ type: 'return', items: [], reason: '' });
   const [submittingReturn, setSubmittingReturn] = useState(false);
   const [payingOrder, setPayingOrder] = useState(false);
-  const [cancellingOrder, setCancellingOrder] = useState(false);
 
   useEffect(() => {
     if (isAuth && id) {
@@ -136,20 +135,6 @@ export default function OrderDetailPage() {
       setPayingOrder(false);
     }
   };
-  const handleCancelOrder = async () => {
-    if (!id || !window.confirm('Cancel this order? Reserved stock will be released and any captured online payment will be sent for refund.')) return;
-    setCancellingOrder(true);
-    try {
-      await api.cancelOrder(id, 'Cancelled by customer');
-      const response = await api.getOrder(id);
-      setOrder(response.data.order || response.data);
-      toast.success('Order cancelled');
-    } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Order could not be cancelled');
-    } finally {
-      setCancellingOrder(false);
-    }
-  };
   const deliveredAt = order.delivered_at ? new Date(order.delivered_at) : null;
   const withinReturnWindow = deliveredAt
     ? (Date.now() - deliveredAt.getTime()) < BUSINESS.returnWindowDays * 24 * 60 * 60 * 1000
@@ -159,7 +144,6 @@ export default function OrderDetailPage() {
   // validates the remaining quantity per line.
   const returnOpen = returnRequest && (returnRequest.status === 'requested' || returnRequest.status === 'approved');
   const canReturn = isDelivered && withinReturnWindow && !returnOpen;
-  const canCancel = status === 'placed' || status === 'confirmed';
 
   const handleDownloadInvoice = async () => {
     const win = openDocumentWindow(); // before any await, or the browser blocks the tab
@@ -266,12 +250,6 @@ export default function OrderDetailPage() {
           {isPendingPayment && (
             <button onClick={handleCompletePayment} disabled={payingOrder} className="btn-primary flex items-center gap-2 text-sm">
               {payingOrder ? <><Loader2 className="w-4 h-4 animate-spin" /> Processing...</> : <><CreditCard className="w-4 h-4" /> Complete Payment</>}
-            </button>
-          )}
-          {canCancel && (
-            <button onClick={handleCancelOrder} disabled={cancellingOrder} className="btn-secondary flex items-center gap-2 text-sm !text-red-700 !border-red-300 hover:!bg-red-50">
-              {cancellingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />}
-              {cancellingOrder ? 'Cancelling...' : 'Cancel order'}
             </button>
           )}
           {canReturn && (
