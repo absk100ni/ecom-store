@@ -9,9 +9,9 @@ export default function HomePage() {
     <div>
       <Helmet><title>LucubraElec - Hardware & Electronics Marketplace</title><meta name="description" content="Shop electrical supplies, electronic components, lighting and practical hardware with clear pricing and delivery information." /></Helmet>
       <HeroBanner />
+      <FollowUs />
       <CategoryGrid />
       <FeaturedProducts />
-      <FollowUs />
     </div>
   );
 }

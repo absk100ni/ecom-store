@@ -15,7 +15,7 @@ export default defineConfig({
     { name: 'mobile-chromium', use: { ...devices['Pixel 7'] } },
   ],
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1',
+    command: 'VITE_INSTAGRAM_URL=https://instagram.example/test VITE_INSTAGRAM_HANDLE=@lucubraelec VITE_YOUTUBE_URL=https://youtube.example/test VITE_YOUTUBE_HANDLE=LucubraElec VITE_FACEBOOK_URL=https://facebook.example/test VITE_FACEBOOK_HANDLE=LucubraElec npm run dev -- --host 127.0.0.1',
     url: 'http://127.0.0.1:3000',
     reuseExistingServer: false,
     timeout: 120_000,

@@ -130,6 +130,25 @@ test('home uses truthful marketplace content', async ({ page }) => {
   await expect(page.getByText(/Best Sellers|Deal of the Day|100% genuine/i)).toHaveCount(0);
 });
 
+test('social links are highlighted below the banner and stay horizontal on mobile', async ({ page }) => {
+  await page.goto('/');
+  const hero = page.getByRole('heading', { name: 'Parts and equipment for the work that matters.' });
+  const social = page.getByTestId('home-social-links');
+  const categories = page.getByRole('heading', { name: 'Shop by category' });
+  await expect(social.getByRole('heading', { name: 'Guides, reels and product updates' })).toBeVisible();
+  await expect(social.getByRole('link')).toHaveCount(3);
+  await expect(social.getByRole('link', { name: /Instagram/ })).toHaveAttribute('target', '_blank');
+  await expect(social.getByRole('link', { name: /YouTube/ })).toHaveAttribute('target', '_blank');
+  await expect(social.getByRole('link', { name: /Facebook/ })).toHaveAttribute('target', '_blank');
+
+  const verticalOrder = await Promise.all([hero, social, categories].map(async (locator) => (await locator.boundingBox())?.y || 0));
+  expect(verticalOrder[0]).toBeLessThan(verticalOrder[1]);
+  expect(verticalOrder[1]).toBeLessThan(verticalOrder[2]);
+
+  const linkRows = await social.getByRole('link').evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
+  expect(Math.max(...linkRows) - Math.min(...linkRows)).toBeLessThanOrEqual(2);
+});
+
 test('catalog sends sorting and price filtering to the backend', async ({ page }, testInfo) => {
   const productRequests: string[] = [];
   page.on('request', (request) => {
