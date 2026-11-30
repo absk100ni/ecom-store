@@ -355,6 +355,24 @@ test('Google sign-in establishes a customer session', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toBe('customer-token');
 });
 
+test('logged-in account navigation exposes saved addresses while guest account routes to login', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Open account menu' })).toHaveCount(0);
+  await expect(page.locator('a').filter({ hasText: 'Account' }).last()).toHaveAttribute('href', '/login');
+
+  await page.evaluate(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Open account menu' }).click();
+  await expect(page.getByRole('link', { name: 'My Account' })).toHaveAttribute('href', '/account');
+  await expect(page.getByRole('link', { name: 'Saved Addresses' })).toHaveAttribute('href', '/account#saved-addresses');
+  await expect(page.locator('a').filter({ hasText: 'Account' }).last()).toHaveAttribute('href', '/account');
+  await page.getByRole('link', { name: 'Saved Addresses' }).click();
+  await expect(page.getByRole('heading', { name: 'Saved Addresses' })).toBeVisible();
+});
+
 test('signed-in customer can save and open a wishlist item', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
@@ -397,6 +415,29 @@ test('profile enforces a maximum of three saved addresses', async ({ page }) => 
   await expect(page.getByText('3/3 saved')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add New' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit Address 1 address' })).toBeVisible();
+});
+
+test('profile edits a saved address', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  const address = { id: 'home', name: 'Home', line1: '1 Old Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999', is_default: true };
+  let updatePayload: any;
+  await page.route('**/api/v1/user/addresses**', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses: [address] }) });
+    if (route.request().method() === 'PUT') {
+      updatePayload = route.request().postDataJSON();
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'Address updated' }) });
+    }
+    return route.continue();
+  });
+  await page.goto('/account#saved-addresses');
+  await page.getByRole('button', { name: 'Edit Home address' }).click();
+  await page.getByLabel('Address Line 1 *').fill('11 Updated Road');
+  await page.getByRole('button', { name: 'Update' }).click();
+  await expect.poll(() => updatePayload?.line1).toBe('11 Updated Road');
+  await expect(page.getByText('11 Updated Road')).toBeVisible();
 });
 
 test('delivered customer can submit a return request', async ({ page }) => {
@@ -470,70 +511,40 @@ test('signed-in checkout prefills the default saved address', async ({ page }) =
   ] }) }));
   await page.route('**/api/v1/cart', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cart: { items: [{ product_id: product.id, name: product.name, price: product.price, quantity: 1, stock: 4, available: true, advance_percent: 20 }] }, total: product.price }) }));
   await page.goto('/checkout');
-  await expect(page.getByLabel('Full Name *')).toHaveValue('A Customer');
-  await expect(page.getByLabel(/Email address/)).toHaveValue('customer@example.com');
-  await expect(page.getByLabel('Pincode *')).toHaveValue('121003');
-  await expect(page.getByLabel('Address Line 2')).toHaveValue('Sector 7');
+  const confirmation = page.getByTestId('selected-address-confirmation');
+  await expect(confirmation).toContainText('A Customer · 9999999999');
+  await expect(confirmation).toContainText('10 Market Road, Sector 7, Faridabad, Haryana - 121003');
+  await expect(confirmation).toContainText('customer@example.com');
+  await expect(page.getByLabel('Full Name *')).toHaveCount(0);
   await page.getByRole('button', { name: 'Deliver to Office' }).click();
-  await expect(page.getByLabel('Pincode *')).toHaveValue('122001');
-  await expect(page.getByLabel('Phone *')).toHaveValue('8888888888');
-  await expect(page.getByLabel(/Email address/)).toHaveValue('customer@example.com');
+  await expect(confirmation).toContainText('Office · 8888888888');
+  await expect(confirmation).toContainText('5 Industrial Area, Gurugram, Haryana - 122001');
+  await expect(confirmation).toContainText('customer@example.com');
+  await expect(page.getByRole('link', { name: 'Manage addresses' })).toHaveAttribute('href', '/account#saved-addresses');
 });
 
-test('logged-in checkout selects, edits and adds saved addresses up to three', async ({ page }, testInfo) => {
+test('logged-in checkout only selects saved addresses while management stays in My Account', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
     localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999', email: 'customer@example.com' }));
   });
-  let addresses: any[] = [
+  const addresses = [
     { id: 'home', name: 'Home', line1: '1 Home Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999', is_default: true },
     { id: 'office', name: 'Office', line1: '2 Office Road', city: 'Gurugram', state: 'Haryana', pincode: '122001', phone: '8888888888', is_default: false },
   ];
-  let updatedPayload: any;
-  let defaultID = '';
-  await page.route('**/api/v1/user/addresses**', async (route) => {
-    const request = route.request();
-    const path = new URL(request.url()).pathname;
-    if (request.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses }) });
-    if (request.method() === 'POST') {
-      const saved = { ...request.postDataJSON(), id: 'third', is_default: false };
-      addresses = [...addresses, saved];
-      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ address: saved }) });
-    }
-    if (request.method() === 'PUT' && path.endsWith('/default')) {
-      const parts = path.split('/');
-      defaultID = parts[parts.length - 2] || '';
-      addresses = addresses.map((address) => ({ ...address, is_default: address.id === defaultID }));
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'Default address set' }) });
-    }
-    if (request.method() === 'PUT') {
-      updatedPayload = request.postDataJSON();
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'Address updated' }) });
-    }
-    return route.continue();
-  });
+  await page.route('**/api/v1/user/addresses**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses }) }));
   await page.route('**/api/v1/cart', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cart: { items: [{ product_id: product.id, name: product.name, price: product.price, quantity: 1, stock: 4, available: true }] }, total: product.price }) }));
+  await page.route('**/api/v1/shipping/serviceability/122001**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ pincode: '122001', serviceable: true, cod_available: true, estimated_days: 3 }) }));
 
   await page.goto('/checkout');
-  await expect(page.getByLabel('Address Line 1 *')).toHaveValue('1 Home Road');
-  await page.getByRole('button', { name: 'Deliver to Office' }).click();
-  await expect(page.getByLabel('Address Line 1 *')).toHaveValue('2 Office Road');
-  await page.getByRole('button', { name: 'Edit Office address' }).click();
-  await page.getByLabel('Address Line 1 *').fill('22 Updated Office Road');
-  await page.getByRole('button', { name: 'Save changes to this address' }).click({ force: testInfo.project.name.includes('mobile') });
-  await expect.poll(() => updatedPayload?.line1).toBe('22 Updated Office Road');
-  await page.getByRole('button', { name: 'Make Office default' }).click();
-  await expect.poll(() => defaultID).toBe('office');
-
-  await page.getByRole('button', { name: '+ Add new' }).click();
-  await page.getByLabel('Address Line 1 *').fill('3 Third Road');
-  await page.getByLabel('City *').fill('Delhi');
-  await page.getByLabel('State *').fill('Delhi');
-  await page.getByLabel('Pincode *').fill('110001');
-  await page.getByLabel('Phone *').fill('7777777777');
-  await page.getByRole('button', { name: 'Save new address' }).click({ force: testInfo.project.name.includes('mobile') });
-  await expect(page.getByText('3/3 saved')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Edit .* address/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '+ Add new' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Save (new|changes)/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Manage addresses' })).toHaveAttribute('href', '/account#saved-addresses');
+  await page.getByRole('button', { name: 'Deliver to Office' }).click();
+  await expect(page.getByTestId('selected-address-confirmation')).toContainText('2 Office Road');
+  await page.getByRole('button', { name: 'Confirm Address & Continue' }).click();
+  await expect(page.getByText('Payment Method')).toBeVisible();
 });
 
 test('cancelled order with a pending refund never shows payment due', async ({ page }) => {

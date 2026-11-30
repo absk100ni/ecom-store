@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Navigate, Link } from 'react-router-dom';
+import { Navigate, Link, useLocation } from 'react-router-dom';
 import { User, Phone, Mail, MapPin, Plus, Pencil, Trash2, Check, Home, ChevronRight, Shield, LogOut, Star } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
@@ -10,6 +10,7 @@ import { MAX_SAVED_ADDRESSES } from '../config/constants';
 
 export default function ProfilePage() {
   const { isAuth, user, logout } = useStore();
+  const location = useLocation();
   const [profile, setProfile] = useState<any>(null);
   const [addresses, setAddresses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,6 +42,12 @@ export default function ProfilePage() {
       .then((response) => setPhoneLoginEnabled(response.data.flags?.phone_login_enabled === true))
       .catch(() => setPhoneLoginEnabled(false));
   }, []);
+
+  useEffect(() => {
+    if (!loading && location.hash === '#saved-addresses') {
+      window.requestAnimationFrame(() => document.getElementById('saved-addresses')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  }, [loading, location.hash]);
 
   if (!isAuth) return <Navigate to="/login?redirect=/account" />;
 
@@ -215,7 +222,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Addresses */}
-        <div className="card p-6">
+        <div id="saved-addresses" className="card p-6 scroll-mt-24">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
               <MapPin className="w-5 h-5 text-primary-600" /> Saved Addresses

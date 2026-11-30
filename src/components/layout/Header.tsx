@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { ShoppingCart, Search, User, Menu, X, Zap, LogOut, Package } from 'lucide-react';
+import { ShoppingCart, Search, User, Menu, X, Zap, LogOut, Package, MapPin } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import * as api from '../../services/api';
 import SearchAutocomplete from '../ui/SearchAutocomplete';
@@ -123,6 +123,7 @@ export default function Header() {
               {isAuth ? (
                 <div className="relative" ref={userMenuRef}>
                   <button
+                    aria-label="Open account menu"
                     onClick={() => setUserMenuOpen(!userMenuOpen)}
                     className="p-2 hover:bg-gray-100 rounded-xl transition-colors"
                   >
@@ -138,7 +139,13 @@ export default function Header() {
                         <p className="text-sm font-semibold text-gray-900">{user?.name || 'User'}</p>
                         <p className="text-xs text-gray-500">{user?.phone}</p>
                       </div>
-                      <Link to="/orders" className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 transition-colors text-sm text-gray-700">
+                      <Link to="/account" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 transition-colors text-sm text-gray-700">
+                        <User className="w-4 h-4" /> My Account
+                      </Link>
+                      <Link to="/account#saved-addresses" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 transition-colors text-sm text-gray-700">
+                        <MapPin className="w-4 h-4" /> Saved Addresses
+                      </Link>
+                      <Link to="/orders" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 transition-colors text-sm text-gray-700">
                         <Package className="w-4 h-4" /> My Orders
                       </Link>
                       <button
@@ -192,7 +199,11 @@ export default function Header() {
               <div className="space-y-1 mb-6">
                 <Link to="/" className="block px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50">Home</Link>
                 <Link to="/products" className="block px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50">All Products</Link>
-                {isAuth && <Link to="/orders" className="block px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50">My Orders</Link>}
+                {isAuth && <>
+                  <Link to="/account" className="block px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50">My Account</Link>
+                  <Link to="/account#saved-addresses" className="block px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50">Saved Addresses</Link>
+                  <Link to="/orders" className="block px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50">My Orders</Link>
+                </>}
                 {!isAuth && <Link to="/track" className="block px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50">Track Order</Link>}
               </div>
 
