@@ -9,16 +9,9 @@ export interface SocialChannel {
 
 const env = import.meta.env;
 
-// Social channels stay hidden until brand-owned accounts are explicitly enabled.
-const socialEnabled = env.VITE_SOCIAL_ENABLED === 'true';
-
+// A non-empty URL is the explicit opt-in. Leaving a channel URL empty hides it,
+// so there is no second enable flag that can silently hide configured accounts.
 export const SOCIAL_CHANNELS: SocialChannel[] = [
-  {
-    name: 'Instagram' as const,
-    url: env.VITE_INSTAGRAM_URL || '',
-    handle: env.VITE_INSTAGRAM_HANDLE || '@lucubraelec',
-    cta: 'Watch our latest reels',
-  },
   {
     name: 'YouTube' as const,
     url: env.VITE_YOUTUBE_URL || '',
@@ -26,9 +19,15 @@ export const SOCIAL_CHANNELS: SocialChannel[] = [
     cta: 'Unboxings & reviews',
   },
   {
+    name: 'Instagram' as const,
+    url: env.VITE_INSTAGRAM_URL || '',
+    handle: env.VITE_INSTAGRAM_HANDLE || '@lucubraelec',
+    cta: 'Watch our latest reels',
+  },
+  {
     name: 'Facebook' as const,
     url: env.VITE_FACEBOOK_URL || '',
     handle: env.VITE_FACEBOOK_HANDLE || 'LucubraElec',
     cta: 'Deals & announcements',
   },
-].filter((c) => socialEnabled && c.url !== '');
+].filter((c) => c.url !== '');

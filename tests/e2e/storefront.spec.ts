@@ -128,6 +128,37 @@ test('home uses truthful marketplace content', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Shop by category' })).toBeVisible();
   await expect(page.getByText('20W LED Work Light').first()).toBeVisible();
   await expect(page.getByText(/Best Sellers|Deal of the Day|100% genuine/i)).toHaveCount(0);
+  const footer = page.locator('footer');
+  await expect(footer.getByRole('link', { name: 'Contact support' })).toHaveCount(0);
+  await expect(footer.locator('a[href^="mailto:"]')).toHaveCount(0);
+});
+
+test('social links are highlighted below the banner and stay horizontal on mobile', async ({ page }) => {
+  await page.goto('/');
+  const hero = page.getByRole('heading', { name: 'Parts and equipment for the work that matters.' });
+  const social = page.getByTestId('home-social-links');
+  const categories = page.getByRole('heading', { name: 'Shop by category' });
+  await expect(social.getByRole('heading', { name: 'Guides, reels and product updates' })).toBeVisible();
+  await expect(social.getByRole('link')).toHaveCount(3);
+  await expect(social.getByRole('link', { name: /Instagram/ })).toHaveAttribute('target', '_blank');
+  await expect(social.getByRole('link', { name: /YouTube/ })).toHaveAttribute('target', '_blank');
+  await expect(social.getByRole('link', { name: /Facebook/ })).toHaveAttribute('target', '_blank');
+  const channelOrder = await social.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('aria-label')?.split(',')[0]));
+  expect(channelOrder).toEqual(['YouTube', 'Instagram', 'Facebook']);
+
+  // Phones have no hover state. Focus and active styles provide the equivalent
+  // visual feedback for keyboard and touch/press interaction.
+  const firstChannel = social.getByRole('link').first();
+  await firstChannel.focus();
+  await expect(firstChannel).toHaveCSS('background-color', 'rgb(251, 191, 36)');
+  await expect(firstChannel).toHaveClass(/active:bg-amber-400/);
+
+  const verticalOrder = await Promise.all([hero, social, categories].map(async (locator) => (await locator.boundingBox())?.y || 0));
+  expect(verticalOrder[0]).toBeLessThan(verticalOrder[1]);
+  expect(verticalOrder[1]).toBeLessThan(verticalOrder[2]);
+
+  const linkRows = await social.getByRole('link').evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
+  expect(Math.max(...linkRows) - Math.min(...linkRows)).toBeLessThanOrEqual(2);
 });
 
 test('catalog sends sorting and price filtering to the backend', async ({ page }, testInfo) => {
@@ -144,12 +175,67 @@ test('catalog sends sorting and price filtering to the backend', async ({ page }
   await expect.poll(() => productRequests.some((url) => url.includes('sort=price_asc') && url.includes('max_price=49999'))).toBeTruthy();
 });
 
-test('product detail shows real reviews, gallery and courier result', async ({ page }) => {
+test('catalog renders twelve products per page on desktop and mobile', async ({ page }) => {
+  const twelveProducts = Array.from({ length: 12 }, (_, index) => ({
+    ...product,
+    id: `page-product-${index + 1}`,
+    slug: `page-product-${index + 1}`,
+    name: `Page Product ${index + 1}`,
+    sku: `PAGE-${index + 1}`,
+  }));
+  let requestedLimit = '';
+  await page.route('**/api/v1/products?**', async (route) => {
+    const url = new URL(route.request().url());
+    requestedLimit = url.searchParams.get('limit') || '';
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ products: twelveProducts, total: 25, page: 1, limit: 12, total_pages: 3 }),
+    });
+  });
+  await page.goto('/products');
+  await expect(page.locator('article')).toHaveCount(12);
+  await expect(page.getByText('Showing 1–12 of 25 products')).toBeVisible();
+  expect(requestedLimit).toBe('12');
+});
+
+test('free shipping flag controls every promotional message', async ({ page }) => {
+  let enabled = false;
+  await page.route('**/api/v1/feature-flags', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ flags: { website_maintenance: false, guest_checkout_enabled: true, free_shipping_banner_enabled: enabled } }),
+  }));
+
+  await page.goto('/');
+  await expect(page.getByText('Free shipping on orders of ₹999 or more')).toHaveCount(0);
+  await expect(page.locator('footer').getByText('Free shipping', { exact: true })).toHaveCount(0);
+
+  await page.goto('/p/copper-wire-roll');
+  await expect(page.getByText('Free Delivery', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add to cart' }).first().click();
+  await page.goto('/cart');
+  await expect(page.getByText(/more for free shipping/)).toHaveCount(0);
+
+  enabled = true;
+  await page.reload();
+  await expect(page.getByText('Free shipping on orders of ₹999 or more')).toBeVisible();
+  await expect(page.locator('footer').getByText('Free shipping', { exact: true })).toBeVisible();
+  await expect(page.getByText(/more for free shipping/)).toBeVisible();
+  await page.goto('/p/led-work-light');
+  await expect(page.getByText('Free Delivery', { exact: true })).toBeVisible();
+});
+
+test('product detail omits customer reviews and still shows gallery and delivery', async ({ page }) => {
+  const reviewRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/reviews/product/')) reviewRequests.push(request.url());
+  });
   await page.goto('/p/led-work-light');
   await expect(page.getByRole('heading', { name: product.name })).toBeVisible();
-  await page.getByRole('button', { name: 'Reviews (2)' }).click();
-  await expect(page.getByText('4.5')).toBeVisible();
-  await expect(page.getByText('2 customer reviews')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Reviews/ })).toHaveCount(0);
+  await expect(page.getByText(/customer reviews|No customer reviews/i)).toHaveCount(0);
+  expect(reviewRequests).toHaveLength(0);
   await expect(page.getByRole('button', { name: `View another image of ${product.name}` })).toHaveCount(2);
   await page.getByPlaceholder('Enter pincode').fill('121003');
   await page.getByRole('button', { name: 'Check', exact: true }).click();
@@ -158,8 +244,10 @@ test('product detail shows real reviews, gallery and courier result', async ({ p
 
 test('guest can complete the guarded checkout journey', async ({ page }) => {
   let mockVerificationCalls = 0;
+  let guestOrderPayload: any;
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().includes('/api/v1/guest/payment/verify')) mockVerificationCalls++;
+    if (request.method() === 'POST' && request.url().endsWith('/api/v1/guest/orders')) guestOrderPayload = request.postDataJSON();
   });
   await page.goto('/p/led-work-light');
   await page.getByRole('button', { name: 'Add to cart' }).first().click();
@@ -167,6 +255,7 @@ test('guest can complete the guarded checkout journey', async ({ page }) => {
   await expect(page.getByText(product.name).first()).toBeVisible();
   await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
   await page.getByLabel('Full Name *').fill('A Customer');
+  await page.getByLabel(/Email address/).fill('guest@example.com');
   await page.getByLabel('Address Line 1 *').fill('10 Market Road');
   await page.getByLabel('City *').fill('Faridabad');
   await page.getByLabel('State *').fill('Haryana');
@@ -179,6 +268,7 @@ test('guest can complete the guarded checkout journey', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Order Placed Successfully!' })).toBeVisible();
   await expect(page.getByText('ORD-10001', { exact: true })).toBeVisible();
   await expect.poll(() => mockVerificationCalls).toBe(1);
+  expect(guestOrderPayload.shipping_address.email).toBe('guest@example.com');
 });
 
 test('guest tracking renders the backend shipment contract', async ({ page }) => {
@@ -265,6 +355,24 @@ test('Google sign-in establishes a customer session', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toBe('customer-token');
 });
 
+test('logged-in account navigation exposes saved addresses while guest account routes to login', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Open account menu' })).toHaveCount(0);
+  await expect(page.locator('a').filter({ hasText: 'Account' }).last()).toHaveAttribute('href', '/login');
+
+  await page.evaluate(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Open account menu' }).click();
+  await expect(page.getByRole('link', { name: 'My Account' })).toHaveAttribute('href', '/account');
+  await expect(page.getByRole('link', { name: 'Saved Addresses' })).toHaveAttribute('href', '/account#saved-addresses');
+  await expect(page.locator('a').filter({ hasText: 'Account' }).last()).toHaveAttribute('href', '/account');
+  await page.getByRole('link', { name: 'Saved Addresses' }).click();
+  await expect(page.getByRole('heading', { name: 'Saved Addresses' })).toBeVisible();
+});
+
 test('signed-in customer can save and open a wishlist item', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
@@ -292,6 +400,44 @@ test('signed-in customer can add a validated address', async ({ page }) => {
   await page.getByLabel('Phone *').fill('9999999999');
   await page.getByRole('button', { name: 'Add Address' }).click();
   await expect(page.getByText('10 Market Road')).toBeVisible();
+});
+
+test('profile enforces a maximum of three saved addresses', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  const addresses = [1, 2, 3].map((number) => ({
+    id: `address-${number}`, name: `Address ${number}`, line1: `${number} Market Road`, city: 'Faridabad', state: 'Haryana', pincode: `12100${number}`, phone: `999999999${number}`, is_default: number === 1,
+  }));
+  await page.route('**/api/v1/user/addresses', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses }) }));
+  await page.goto('/account');
+  await expect(page.getByText('3/3 saved')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add New' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit Address 1 address' })).toBeVisible();
+});
+
+test('profile edits a saved address', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  const address = { id: 'home', name: 'Home', line1: '1 Old Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999', is_default: true };
+  let updatePayload: any;
+  await page.route('**/api/v1/user/addresses**', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses: [address] }) });
+    if (route.request().method() === 'PUT') {
+      updatePayload = route.request().postDataJSON();
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'Address updated' }) });
+    }
+    return route.continue();
+  });
+  await page.goto('/account#saved-addresses');
+  await page.getByRole('button', { name: 'Edit Home address' }).click();
+  await page.getByLabel('Address Line 1 *').fill('11 Updated Road');
+  await page.getByRole('button', { name: 'Update' }).click();
+  await expect.poll(() => updatePayload?.line1).toBe('11 Updated Road');
+  await expect(page.getByText('11 Updated Road')).toBeVisible();
 });
 
 test('delivered customer can submit a return request', async ({ page }) => {
@@ -357,7 +503,7 @@ test('coupon applied in the cart carries into checkout', async ({ page }) => {
 test('signed-in checkout prefills the default saved address', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
-    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999', email: 'customer@example.com' }));
   });
   await page.route('**/api/v1/user/addresses', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses: [
     { id: 'address-2', name: 'Office', line1: '5 Industrial Area', city: 'Gurugram', state: 'Haryana', pincode: '122001', phone: '8888888888', is_default: false },
@@ -365,12 +511,40 @@ test('signed-in checkout prefills the default saved address', async ({ page }) =
   ] }) }));
   await page.route('**/api/v1/cart', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cart: { items: [{ product_id: product.id, name: product.name, price: product.price, quantity: 1, stock: 4, available: true, advance_percent: 20 }] }, total: product.price }) }));
   await page.goto('/checkout');
-  await expect(page.getByLabel('Full Name *')).toHaveValue('A Customer');
-  await expect(page.getByLabel('Pincode *')).toHaveValue('121003');
-  await expect(page.getByLabel('Address Line 2')).toHaveValue('Sector 7');
-  await page.getByRole('button', { name: /Office/ }).click();
-  await expect(page.getByLabel('Pincode *')).toHaveValue('122001');
-  await expect(page.getByLabel('Phone *')).toHaveValue('8888888888');
+  const confirmation = page.getByTestId('selected-address-confirmation');
+  await expect(confirmation).toContainText('A Customer · 9999999999');
+  await expect(confirmation).toContainText('10 Market Road, Sector 7, Faridabad, Haryana - 121003');
+  await expect(confirmation).toContainText('customer@example.com');
+  await expect(page.getByLabel('Full Name *')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Deliver to Office' }).click();
+  await expect(confirmation).toContainText('Office · 8888888888');
+  await expect(confirmation).toContainText('5 Industrial Area, Gurugram, Haryana - 122001');
+  await expect(confirmation).toContainText('customer@example.com');
+  await expect(page.getByRole('link', { name: 'Manage addresses' })).toHaveAttribute('href', '/account#saved-addresses');
+});
+
+test('logged-in checkout only selects saved addresses while management stays in My Account', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999', email: 'customer@example.com' }));
+  });
+  const addresses = [
+    { id: 'home', name: 'Home', line1: '1 Home Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999', is_default: true },
+    { id: 'office', name: 'Office', line1: '2 Office Road', city: 'Gurugram', state: 'Haryana', pincode: '122001', phone: '8888888888', is_default: false },
+  ];
+  await page.route('**/api/v1/user/addresses**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses }) }));
+  await page.route('**/api/v1/cart', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cart: { items: [{ product_id: product.id, name: product.name, price: product.price, quantity: 1, stock: 4, available: true }] }, total: product.price }) }));
+  await page.route('**/api/v1/shipping/serviceability/122001**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ pincode: '122001', serviceable: true, cod_available: true, estimated_days: 3 }) }));
+
+  await page.goto('/checkout');
+  await expect(page.getByRole('button', { name: /Edit .* address/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '+ Add new' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Save (new|changes)/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Manage addresses' })).toHaveAttribute('href', '/account#saved-addresses');
+  await page.getByRole('button', { name: 'Deliver to Office' }).click();
+  await expect(page.getByTestId('selected-address-confirmation')).toContainText('2 Office Road');
+  await page.getByRole('button', { name: 'Confirm Address & Continue' }).click();
+  await expect(page.getByText('Payment Method')).toBeVisible();
 });
 
 test('cancelled order with a pending refund never shows payment due', async ({ page }) => {

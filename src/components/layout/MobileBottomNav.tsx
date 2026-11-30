@@ -12,7 +12,7 @@ export default function MobileBottomNav() {
     { label: 'Home', icon: Home, to: '/', active: path === '/' },
     { label: 'Products', icon: Grid3X3, to: '/products', active: path === '/products' },
     { label: 'Cart', icon: ShoppingCart, to: '/cart', active: path === '/cart', badge: cartBadge },
-    { label: 'Account', icon: User, to: isAuth ? '/orders' : '/login', active: path === '/orders' || path === '/login' },
+    { label: 'Account', icon: User, to: isAuth ? '/account' : '/login', active: path === '/account' || path === '/login' },
   ];
 
   return (

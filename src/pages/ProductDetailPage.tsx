@@ -5,11 +5,10 @@ import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
 import toast from 'react-hot-toast';
-import StarRating from '../components/ui/StarRating';
 import ProductCard from '../components/ui/ProductCard';
 import { trackViewContent, trackAddToCart } from '../lib/analytics';
 
-export default function ProductDetailPage() {
+export default function ProductDetailPage({ showFreeShipping = false }: { showFreeShipping?: boolean }) {
   const { id } = useParams();
   const [product, setProduct] = useState<any>(null);
   const [loadError, setLoadError] = useState('');
@@ -19,9 +18,7 @@ export default function ProductDetailPage() {
   const [deliveryInfo, setDeliveryInfo] = useState('');
   const [activeImage, setActiveImage] = useState('');
   const [selectedVariantId, setSelectedVariantId] = useState('');
-  const [activeTab, setActiveTab] = useState<'description' | 'specs' | 'reviews'>('description');
-  const [averageRating, setAverageRating] = useState(0);
-  const [reviewCount, setReviewCount] = useState(0);
+  const [activeTab, setActiveTab] = useState<'description' | 'specs'>('description');
   const { isAuth } = useStore();
   const navigate = useNavigate();
 
@@ -39,15 +36,6 @@ export default function ProductDetailPage() {
           window.history.replaceState(null, '', `/p/${r.data.slug}`);
         }
         trackViewContent(r.data.id || id, r.data.name || '', r.data.price || 0);
-        api.getProductReviews(r.data.id || id, { page: 1, limit: 1 })
-          .then((reviewResponse) => {
-            setAverageRating(Number(reviewResponse.data.average_rating) || 0);
-            setReviewCount(Number(reviewResponse.data.total_reviews ?? reviewResponse.data.total) || 0);
-          })
-          .catch(() => {
-            setAverageRating(0);
-            setReviewCount(0);
-          });
         // Fetch related products
         if (r.data.category) {
           api.getProducts({ category: r.data.category, limit: 4 })
@@ -254,14 +242,8 @@ export default function ProductDetailPage() {
           <p className="text-sm text-primary-600 font-semibold mb-1 uppercase tracking-wider">{product.category}</p>
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900 mb-3">{product.name}</h1>
 
-          {/* Rating */}
-          <div className="flex items-center gap-3 mb-4">
-            {reviewCount > 0 ? (
-              <StarRating rating={averageRating} size="md" showCount count={reviewCount} />
-            ) : (
-              <span className="text-sm text-gray-500">No customer reviews yet</span>
-            )}
-            <span className="text-sm text-gray-500">|</span>
+          {/* Availability */}
+          <div className="mb-4">
             <span className={`text-sm font-medium flex items-center gap-1 ${effectiveStock > 0 ? 'text-green-700' : 'text-amber-700'}`}>
               <Check className="w-3.5 h-3.5" /> {requiresVariant && !selectedVariant ? 'Select an option' : effectiveStock > 0 ? `In Stock (${effectiveStock} units)` : 'Out of stock'}
             </span>
@@ -382,9 +364,9 @@ export default function ProductDetailPage() {
           </div>
 
           {/* Trust Badges */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className={`grid ${showFreeShipping ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
             {[
-              { icon: Truck, label: 'Free Delivery', sub: 'Above ₹999' },
+              ...(showFreeShipping ? [{ icon: Truck, label: 'Free Delivery', sub: 'Above ₹999' }] : []),
               { icon: Shield, label: 'Protected checkout', sub: 'Gateway payment' },
               { icon: RefreshCw, label: 'Returns', sub: 'See return policy' },
             ].map((badge) => (
@@ -414,7 +396,6 @@ export default function ProductDetailPage() {
           {[
             { key: 'description', label: 'Description' },
             { key: 'specs', label: 'Specifications' },
-            { key: 'reviews', label: `Reviews (${reviewCount})` },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -461,9 +442,6 @@ export default function ProductDetailPage() {
               </table>
             </div>
           )}
-          {activeTab === 'reviews' && (
-            <ReviewsSection productId={product.id} rating={averageRating} reviewCount={reviewCount} />
-          )}
         </div>
       </div>
 
@@ -498,126 +476,6 @@ export default function ProductDetailPage() {
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-function ReviewsSection({ productId, rating, reviewCount }: { productId: string; rating: number; reviewCount: number }) {
-  const { isAuth } = useStore();
-  const [reviews, setReviews] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [showForm, setShowForm] = useState(false);
-  const [newRating, setNewRating] = useState(5);
-  const [newText, setNewText] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [summaryRating, setSummaryRating] = useState(rating);
-  const [summaryCount, setSummaryCount] = useState(reviewCount);
-
-  useEffect(() => {
-    api.getProductReviews(productId, { page, limit: 5 })
-      .then((r) => {
-        setReviews(r.data.reviews || []);
-        setTotal(r.data.total || 0);
-        setSummaryRating(Number(r.data.average_rating) || 0);
-        setSummaryCount(Number(r.data.total_reviews ?? r.data.total) || 0);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [productId, page]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    try {
-      await api.createReview(productId, { rating: newRating, comment: newText });
-      toast.success('Review submitted for moderation');
-      setShowForm(false);
-      setNewText('');
-      const r = await api.getProductReviews(productId, { page: 1, limit: 5 });
-      setReviews(r.data.reviews || []);
-      setTotal(r.data.total || 0);
-      setSummaryRating(Number(r.data.average_rating) || 0);
-      setSummaryCount(Number(r.data.total_reviews ?? r.data.total) || 0);
-      setPage(1);
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Failed to submit review');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div>
-      {/* Summary */}
-      <div className="flex items-center gap-4 mb-6">
-        <div className="text-center">
-          <p className="text-4xl font-bold text-gray-900">{summaryRating.toFixed(1)}</p>
-          <StarRating rating={summaryRating} size="md" />
-          <p className="text-xs text-gray-500 mt-1">{summaryCount} customer review{summaryCount === 1 ? '' : 's'}</p>
-        </div>
-        <div className="flex-1" />
-        {isAuth && (
-          <button onClick={() => setShowForm(!showForm)} className="btn-primary text-sm">
-            Write a Review
-          </button>
-        )}
-      </div>
-
-      {/* Write Review Form */}
-      {showForm && (
-        <form onSubmit={handleSubmit} className="card p-4 mb-6 space-y-3">
-          <div>
-            <label className="text-sm font-medium text-gray-700 mb-1 block">Rating</label>
-            <div className="flex gap-1">
-              {[1, 2, 3, 4, 5].map((s) => (
-                <button key={s} type="button" onClick={() => setNewRating(s)}
-                  className={`text-2xl ${s <= newRating ? 'text-amber-400' : 'text-gray-300'}`}>★</button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className="text-sm font-medium text-gray-700 mb-1 block">Your Review</label>
-            <textarea className="input-field min-h-[80px]" placeholder="Share your experience..." value={newText}
-              onChange={(e) => setNewText(e.target.value)} required />
-          </div>
-          <div className="flex gap-2">
-            <button type="submit" disabled={submitting} className="btn-primary text-sm">
-              {submitting ? 'Submitting...' : 'Submit Review'}
-            </button>
-            <button type="button" onClick={() => setShowForm(false)} className="btn-secondary text-sm">Cancel</button>
-          </div>
-        </form>
-      )}
-
-      {/* Review List */}
-      {loading ? (
-        <div className="space-y-4">{[1, 2, 3].map((i) => <div key={i} className="h-20 shimmer rounded-xl" />)}</div>
-      ) : reviews.length === 0 ? (
-        <p className="text-gray-500 text-sm text-center py-8">No reviews yet. Be the first to review!</p>
-      ) : (
-        <div className="space-y-4">
-          {reviews.map((r: any, idx: number) => (
-            <div key={idx} className="bg-gray-50 rounded-xl p-4">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="flex">{[1, 2, 3, 4, 5].map((s) => <span key={s} className={`text-sm ${s <= (r.rating || 0) ? 'text-amber-400' : 'text-gray-300'}`}>★</span>)}</div>
-                <span className="text-sm font-medium text-gray-700">{r.user_name || 'Customer'}</span>
-                {r.is_verified && <span className="badge text-[10px]">Verified Purchase</span>}
-              </div>
-              <p className="text-sm text-gray-600">{r.text || r.comment}</p>
-              {r.created_at && <p className="text-xs text-gray-400 mt-2">{new Date(r.created_at).toLocaleDateString('en-IN')}</p>}
-            </div>
-          ))}
-          {total > 5 && (
-            <div className="flex justify-center gap-2 pt-2">
-              <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="btn-secondary text-sm px-3 py-1.5">Prev</button>
-              <span className="text-sm text-gray-500 py-1.5">Page {page}</span>
-              <button disabled={reviews.length < 5} onClick={() => setPage(page + 1)} className="btn-secondary text-sm px-3 py-1.5">Next</button>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

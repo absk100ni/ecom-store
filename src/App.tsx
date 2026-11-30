@@ -53,12 +53,21 @@ function AppLayout() {
   const location = useLocation();
   const isLoginPage = location.pathname === '/login';
   const [maintenance, setMaintenance] = useState<boolean | null>(null);
+  const [freeShippingBannerEnabled, setFreeShippingBannerEnabled] = useState(false);
   const [flagsUnavailable, setFlagsUnavailable] = useState(false);
 
   useEffect(() => {
     const refresh = () => api.getFeatureFlags()
-      .then((response) => { setMaintenance(response.data.flags?.website_maintenance === true); setFlagsUnavailable(false); })
-      .catch(() => { setMaintenance(null); setFlagsUnavailable(true); });
+      .then((response) => {
+        setMaintenance(response.data.flags?.website_maintenance === true);
+        setFreeShippingBannerEnabled(response.data.flags?.free_shipping_banner_enabled === true);
+        setFlagsUnavailable(false);
+      })
+      .catch(() => {
+        setMaintenance(null);
+        setFreeShippingBannerEnabled(false);
+        setFlagsUnavailable(true);
+      });
     refresh();
     const timer = window.setInterval(refresh, 30000);
     return () => window.clearInterval(timer);
@@ -89,7 +98,7 @@ function AppLayout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
-      {!isLoginPage && <AnnouncementBar />}
+      {!isLoginPage && freeShippingBannerEnabled && <AnnouncementBar />}
       <Header />
       <ScrollToTop />
       <AnalyticsPageTracker />
@@ -97,10 +106,10 @@ function AppLayout() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/products" element={<ProductsPage />} />
-          <Route path="/products/:id" element={<ProductDetailPage />} />
+          <Route path="/products/:id" element={<ProductDetailPage showFreeShipping={freeShippingBannerEnabled} />} />
           {/* Short shareable product link for reels/comments — backend resolves slug or id */}
-          <Route path="/p/:id" element={<ProductDetailPage />} />
-          <Route path="/cart" element={<CartPage />} />
+          <Route path="/p/:id" element={<ProductDetailPage showFreeShipping={freeShippingBannerEnabled} />} />
+          <Route path="/cart" element={<CartPage showFreeShipping={freeShippingBannerEnabled} />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:id" element={<OrderDetailPage />} />
@@ -116,7 +125,7 @@ function AppLayout() {
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
-      {!isLoginPage && <Footer />}
+      {!isLoginPage && <Footer showFreeShipping={freeShippingBannerEnabled} />}
       <MobileBottomNav />
     </div>
   );

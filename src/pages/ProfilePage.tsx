@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react';
-import { Navigate, Link } from 'react-router-dom';
+import { Navigate, Link, useLocation } from 'react-router-dom';
 import { User, Phone, Mail, MapPin, Plus, Pencil, Trash2, Check, Home, ChevronRight, Shield, LogOut, Star } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
 import toast from 'react-hot-toast';
 import AddressForm from '../components/checkout/AddressForm';
+import { MAX_SAVED_ADDRESSES } from '../config/constants';
 
 export default function ProfilePage() {
   const { isAuth, user, logout } = useStore();
+  const location = useLocation();
   const [profile, setProfile] = useState<any>(null);
   const [addresses, setAddresses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,6 +42,12 @@ export default function ProfilePage() {
       .then((response) => setPhoneLoginEnabled(response.data.flags?.phone_login_enabled === true))
       .catch(() => setPhoneLoginEnabled(false));
   }, []);
+
+  useEffect(() => {
+    if (!loading && location.hash === '#saved-addresses') {
+      window.requestAnimationFrame(() => document.getElementById('saved-addresses')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  }, [loading, location.hash]);
 
   if (!isAuth) return <Navigate to="/login?redirect=/account" />;
 
@@ -76,6 +84,11 @@ export default function ProfilePage() {
   };
 
   const handleAddAddress = async (data: any) => {
+    if (addresses.length >= MAX_SAVED_ADDRESSES) {
+      toast.error(`You can save at most ${MAX_SAVED_ADDRESSES} addresses`);
+      setShowAddAddress(false);
+      return;
+    }
     try {
       const r = await api.addAddress(data);
       setAddresses([...addresses, r.data.address || r.data]);
@@ -209,14 +222,19 @@ export default function ProfilePage() {
         </div>
 
         {/* Addresses */}
-        <div className="card p-6">
+        <div id="saved-addresses" className="card p-6 scroll-mt-24">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
               <MapPin className="w-5 h-5 text-primary-600" /> Saved Addresses
             </h2>
-            <button onClick={() => setShowAddAddress(true)} className="text-sm text-primary-600 hover:underline flex items-center gap-1">
-              <Plus className="w-3.5 h-3.5" /> Add New
-            </button>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-gray-400">{addresses.length}/{MAX_SAVED_ADDRESSES} saved</span>
+              {addresses.length < MAX_SAVED_ADDRESSES && (
+                <button onClick={() => { setEditingAddress(null); setShowAddAddress(true); }} className="text-sm text-primary-600 hover:underline flex items-center gap-1">
+                  <Plus className="w-3.5 h-3.5" /> Add New
+                </button>
+              )}
+            </div>
           </div>
 
           {showAddAddress && (
@@ -250,7 +268,7 @@ export default function ProfilePage() {
                           <Star className="w-4 h-4" />
                         </button>
                       )}
-                      <button onClick={() => setEditingAddress(a)} className="p-1.5 text-gray-400 hover:text-primary-600 rounded">
+                      <button onClick={() => { setShowAddAddress(false); setEditingAddress(a); }} className="p-1.5 text-gray-400 hover:text-primary-600 rounded" aria-label={`Edit ${a.name} address`}>
                         <Pencil className="w-4 h-4" />
                       </button>
                       <button onClick={() => handleDeleteAddress(a.id)} className="p-1.5 text-gray-400 hover:text-red-500 rounded">

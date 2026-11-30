@@ -7,7 +7,7 @@ import * as api from '../services/api';
 import toast from 'react-hot-toast';
 import StripePaymentForm from '../components/checkout/StripePaymentForm';
 import { trackBeginCheckout, trackPurchase } from '../lib/analytics';
-import { STORE_NAME, getShippingCost, FREE_SHIPPING_THRESHOLD } from '../config/constants';
+import { STORE_NAME, getShippingCost, FREE_SHIPPING_THRESHOLD, MAX_SAVED_ADDRESSES } from '../config/constants';
 import { retryRazorpayPayment } from '../lib/razorpay';
 import { saveGuestOrder } from '../utils/guestOrders';
 
@@ -49,7 +49,7 @@ export default function CheckoutPage() {
   const [orderNumber, setOrderNumber] = useState('');
   const [guestToken, setGuestToken] = useState('');
   const [addr, setAddr] = useState({
-    name: '', line1: '', line2: '', city: '', state: '', pincode: '', phone: ''
+    name: '', email: '', line1: '', line2: '', city: '', state: '', pincode: '', phone: ''
   });
   const [paymentPlan, setPaymentPlan] = useState<'partial' | 'full'>('partial');
   const [couponCode, setCouponCode] = useState('');
@@ -93,6 +93,9 @@ export default function CheckoutPage() {
   // profile so they do not retype what the store already knows.
   useEffect(() => {
     if (!isAuth) return;
+    if (user) {
+      setAddr((current) => ({ ...current, name: current.name || user.name || '', email: current.email || user.email || '', phone: current.phone || user.phone || '' }));
+    }
     api.getAddresses()
       .then((response) => {
         const list = response.data.addresses || [];
@@ -100,13 +103,11 @@ export default function CheckoutPage() {
         const preferred = list.find((item: any) => item.is_default) || list[0];
         if (preferred) {
           setSelectedAddressId(preferred.id);
-          setAddr({ name: preferred.name || '', line1: preferred.line1 || '', line2: preferred.line2 || '', city: preferred.city || '', state: preferred.state || '', pincode: preferred.pincode || '', phone: preferred.phone || '' });
-        } else if (user) {
-          setAddr((current) => ({ ...current, name: current.name || user.name || '', phone: current.phone || user.phone || '' }));
+          setAddr((current) => ({ name: preferred.name || current.name, email: preferred.email || current.email || user?.email || '', line1: preferred.line1 || '', line2: preferred.line2 || '', city: preferred.city || '', state: preferred.state || '', pincode: preferred.pincode || '', phone: preferred.phone || current.phone }));
         }
       })
       .catch(() => {});
-  }, [isAuth]);
+  }, [isAuth, user]);
 
   // Coupon applied on the cart page is re-validated here once per (code, total).
   const validatedCouponRef = useRef('');
@@ -189,17 +190,31 @@ export default function CheckoutPage() {
     }
   };
 
+  const validateShippingAddress = () => {
+    if (!addr.name || !addr.line1 || !addr.city || !addr.state || !addr.pincode || !addr.phone) return 'Please fill all required fields';
+    if (addr.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr.email)) return 'Please enter a valid email address';
+    if (addr.phone.length !== 10) return 'Please enter a valid 10-digit phone number';
+    if (addr.pincode.length !== 6 || addr.pincode.startsWith('0')) return 'Please enter a valid 6-digit pincode';
+    return '';
+  };
+
+  const selectSavedAddress = (saved: any) => {
+    setSelectedAddressId(saved.id);
+    setAddr({ name: saved.name || '', email: saved.email || addr.email || user?.email || '', line1: saved.line1 || '', line2: saved.line2 || '', city: saved.city || '', state: saved.state || '', pincode: saved.pincode || '', phone: saved.phone || '' });
+  };
+
   const handleAddressSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (checkoutAvailable !== true) {
       toast.error('Checkout is temporarily unavailable. Please try again later.');
       return;
     }
-    if (!addr.name || !addr.line1 || !addr.city || !addr.state || !addr.pincode || !addr.phone) {
-      toast.error('Please fill all required fields'); return;
+    if (!isGuest && !selectedAddressId) {
+      toast.error('Select a saved address or add one from My Account');
+      return;
     }
-    if (addr.phone.length !== 10) { toast.error('Please enter a valid 10-digit phone number'); return; }
-    if (addr.pincode.length !== 6 || addr.pincode.startsWith('0')) { toast.error('Please enter a valid 6-digit pincode'); return; }
+    const addressError = validateShippingAddress();
+    if (addressError) { toast.error(addressError); return; }
 
     setCheckingDelivery(true);
     try {
@@ -612,27 +627,58 @@ export default function CheckoutPage() {
                 <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2 mb-6">
                   <MapPin className="w-5 h-5 text-primary-600" /> Shipping Address
                 </h2>
-                {savedAddresses.length > 0 && (
-                  <div className="mb-5">
-                    <p className="text-sm font-medium text-gray-700 mb-2">Deliver to a saved address</p>
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      {savedAddresses.map((saved: any) => (
-                        <button type="button" key={saved.id}
-                          onClick={() => { setSelectedAddressId(saved.id); setAddr({ name: saved.name || '', line1: saved.line1 || '', line2: saved.line2 || '', city: saved.city || '', state: saved.state || '', pincode: saved.pincode || '', phone: saved.phone || '' }); }}
-                          className={`text-left rounded-xl border p-3 text-sm ${selectedAddressId === saved.id ? 'border-primary-500 bg-primary-50' : 'border-gray-200 hover:border-gray-300'}`}>
-                          <p className="font-semibold text-gray-900">{saved.name}{saved.is_default && <span className="ml-2 text-[10px] uppercase text-primary-700">default</span>}</p>
-                          <p className="text-gray-600 line-clamp-2">{saved.line1}{saved.line2 ? `, ${saved.line2}` : ''}, {saved.city}, {saved.state} - {saved.pincode}</p>
-                        </button>
-                      ))}
+                {!isGuest && (
+                  <div className="mb-5 rounded-xl border border-gray-200 bg-gray-50 p-4">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900">Choose a delivery address</p>
+                        <p className="text-xs text-gray-500">Default address is preselected · {savedAddresses.length}/{MAX_SAVED_ADDRESSES} saved</p>
+                      </div>
+                      <Link to="/account#saved-addresses" className="shrink-0 text-sm font-semibold text-primary-600 hover:underline">Manage addresses</Link>
                     </div>
-                    <p className="text-xs text-gray-500 mt-2">Or edit the details below.</p>
+                    {savedAddresses.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-gray-300 bg-white p-4 text-center">
+                        <p className="text-sm font-medium text-gray-700">No saved delivery address</p>
+                        <p className="mt-1 text-xs text-gray-500">Add an address in My Account before continuing checkout.</p>
+                        <Link to="/account#saved-addresses" className="mt-3 inline-flex rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white">Add address in My Account</Link>
+                      </div>
+                    ) : (
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {savedAddresses.map((saved: any) => (
+                          <button type="button" key={saved.id} aria-label={`Deliver to ${saved.name}`} onClick={() => selectSavedAddress(saved)} className={`rounded-xl border bg-white p-3 text-left ${selectedAddressId === saved.id ? 'border-primary-500 ring-1 ring-primary-200' : 'border-gray-200 hover:border-gray-300'}`}>
+                            <div className="flex items-start gap-2">
+                              <span className={`mt-0.5 h-4 w-4 shrink-0 rounded-full border-2 ${selectedAddressId === saved.id ? 'border-primary-600 bg-primary-600 ring-2 ring-primary-100' : 'border-gray-300'}`} />
+                              <span className="min-w-0">
+                                <span className="block text-sm font-semibold text-gray-900">{saved.name}{saved.is_default && <span className="ml-2 text-[10px] uppercase text-primary-700">default</span>}</span>
+                                <span className="mt-0.5 block text-xs text-gray-600">{saved.line1}{saved.line2 ? `, ${saved.line2}` : ''}, {saved.city}, {saved.state} - {saved.pincode}</span>
+                                <span className="mt-1 block text-xs text-gray-500">{saved.phone}</span>
+                              </span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {selectedAddressId && (
+                      <div data-testid="selected-address-confirmation" className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900">
+                        <p className="font-semibold">Confirm delivery details</p>
+                        <p className="mt-1">{addr.name} · {addr.phone}</p>
+                        <p>{addr.line1}{addr.line2 ? `, ${addr.line2}` : ''}, {addr.city}, {addr.state} - {addr.pincode}</p>
+                        {addr.email && <p className="mt-1 text-xs text-green-800">Order updates: {addr.email}</p>}
+                      </div>
+                    )}
                   </div>
                 )}
-                <div className="space-y-4">
+                {isGuest && <div className="space-y-4">
                   <div>
                     <label htmlFor="checkout-name" className="block text-sm font-medium text-gray-700 mb-1">Full Name *</label>
                     <input id="checkout-name" autoComplete="name" className="input-field" placeholder="John Doe" value={addr.name}
                       onChange={(e) => setAddr({ ...addr, name: e.target.value })} required />
+                  </div>
+                  <div>
+                    <label htmlFor="checkout-email" className="block text-sm font-medium text-gray-700 mb-1">Email address <span className="font-normal text-gray-400">(optional)</span></label>
+                    <input id="checkout-email" type="email" autoComplete="email" className="input-field" placeholder="you@example.com" value={addr.email}
+                      onChange={(e) => setAddr({ ...addr, email: e.target.value.trim() })} />
+                    <p className="mt-1 text-xs text-gray-400">Used for order confirmation and delivery updates.</p>
                   </div>
                   <div>
                     <label htmlFor="checkout-address-line1" className="block text-sm font-medium text-gray-700 mb-1">Address Line 1 *</label>
@@ -670,9 +716,9 @@ export default function CheckoutPage() {
                         inputMode="numeric" required />
                     </div>
                   </div>
-                </div>
-                <button type="submit" disabled={checkingDelivery || checkoutAvailable !== true} className="btn-primary w-full mt-6 flex items-center justify-center gap-2">
-                  {checkingDelivery ? <><Loader2 className="w-4 h-4 animate-spin" /> Checking delivery...</> : <>Continue to Review <ChevronRight className="w-4 h-4" /></>}
+                </div>}
+                <button type="submit" disabled={checkingDelivery || checkoutAvailable !== true || (!isGuest && !selectedAddressId)} className="btn-primary w-full mt-6 flex items-center justify-center gap-2">
+                  {!isGuest && !selectedAddressId ? <>Select a saved address to continue</> : checkingDelivery ? <><Loader2 className="w-4 h-4 animate-spin" /> Checking delivery...</> : isGuest ? <>Continue to Review <ChevronRight className="w-4 h-4" /></> : <>Confirm Address & Continue <ChevronRight className="w-4 h-4" /></>}
                 </button>
               </form>
             )}
@@ -687,7 +733,7 @@ export default function CheckoutPage() {
                     </h3>
                     {step === 'review' && (
                       <button onClick={() => setStep('address')} className="text-sm text-primary-600 hover:underline flex items-center gap-1">
-                        <ArrowLeft className="w-3.5 h-3.5" /> Edit
+                        <ArrowLeft className="w-3.5 h-3.5" /> {isGuest ? 'Edit' : 'Change address'}
                       </button>
                     )}
                   </div>
@@ -695,6 +741,7 @@ export default function CheckoutPage() {
                     <p className="font-semibold text-gray-900">{addr.name}</p>
                     <p>{addr.line1}{addr.line2 ? `, ${addr.line2}` : ''}</p>
                     <p>{addr.city}, {addr.state} - {addr.pincode}</p>
+                    {addr.email && <p className="text-gray-500">✉ {addr.email}</p>}
                     <p className="text-gray-500">📞 {addr.phone}</p>
                   </div>
                 </div>

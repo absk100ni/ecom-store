@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Cable, Facebook, Instagram, Mail, MapPin, PackageCheck, Phone, ShieldCheck, Truck, Youtube } from 'lucide-react';
+import { Cable, Facebook, Instagram, MapPin, PackageCheck, Phone, ShieldCheck, Truck, Youtube } from 'lucide-react';
 import * as api from '../../services/api';
 import { BUSINESS } from '../../config/business';
 import { SOCIAL_CHANNELS } from '../../config/social';
@@ -11,7 +11,7 @@ const socialIcons: Record<string, React.ReactNode> = {
   Facebook: <Facebook className="w-4 h-4" />,
 };
 
-export default function Footer() {
+export default function Footer({ showFreeShipping = false }: { showFreeShipping?: boolean }) {
   const [categories, setCategories] = useState<any[]>([]);
 
   useEffect(() => {
@@ -23,8 +23,8 @@ export default function Footer() {
   return (
     <footer className="mt-auto bg-slate-950 text-slate-300 border-t-4 border-amber-400">
       <div className="border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 py-7 grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <FooterFact icon={Truck} title="Free shipping" detail="On orders of ₹999 or more" />
+        <div className={`max-w-7xl mx-auto px-4 py-7 grid grid-cols-1 ${showFreeShipping ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-5`}>
+          {showFreeShipping && <FooterFact icon={Truck} title="Free shipping" detail="On orders of ₹999 or more" />}
           <FooterFact icon={ShieldCheck} title="Protected checkout" detail="Payments handled by the configured gateway" />
           <FooterFact icon={PackageCheck} title="Order tracking" detail="Track with your order number and phone" />
         </div>
@@ -59,14 +59,12 @@ export default function Footer() {
           <li><Link to="/cart">Shopping cart</Link></li>
           <li><Link to="/orders">My orders</Link></li>
           <li><Link to="/track">Track an order</Link></li>
-          <li><Link to="/contact">Contact support</Link></li>
           <li><Link to="/refund-policy">Returns and refunds</Link></li>
         </FooterColumn>
 
         <div>
           <h3 className="footer-heading">Contact</h3>
           <ul className="space-y-3 text-sm text-slate-400">
-            <li className="flex gap-2"><Mail className="w-4 h-4 mt-0.5 shrink-0" /><a href={`mailto:${BUSINESS.supportEmail}`} className="hover:text-white break-all">{BUSINESS.supportEmail}</a></li>
             <li className="flex gap-2"><Phone className="w-4 h-4 mt-0.5 shrink-0" /><span>{BUSINESS.supportPhone}</span></li>
             <li className="flex gap-2"><MapPin className="w-4 h-4 mt-0.5 shrink-0" /><span>{BUSINESS.address}</span></li>
           </ul>
