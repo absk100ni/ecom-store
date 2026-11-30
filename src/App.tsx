@@ -106,10 +106,10 @@ function AppLayout() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/products" element={<ProductsPage />} />
-          <Route path="/products/:id" element={<ProductDetailPage />} />
+          <Route path="/products/:id" element={<ProductDetailPage showFreeShipping={freeShippingBannerEnabled} />} />
           {/* Short shareable product link for reels/comments — backend resolves slug or id */}
-          <Route path="/p/:id" element={<ProductDetailPage />} />
-          <Route path="/cart" element={<CartPage />} />
+          <Route path="/p/:id" element={<ProductDetailPage showFreeShipping={freeShippingBannerEnabled} />} />
+          <Route path="/cart" element={<CartPage showFreeShipping={freeShippingBannerEnabled} />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:id" element={<OrderDetailPage />} />
@@ -125,7 +125,7 @@ function AppLayout() {
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
-      {!isLoginPage && <Footer />}
+      {!isLoginPage && <Footer showFreeShipping={freeShippingBannerEnabled} />}
       <MobileBottomNav />
     </div>
   );

@@ -7,7 +7,7 @@ import * as api from '../services/api';
 import toast from 'react-hot-toast';
 import { STORE_NAME, getShippingCost, FREE_SHIPPING_THRESHOLD } from '../config/constants';
 
-export default function CartPage() {
+export default function CartPage({ showFreeShipping = false }: { showFreeShipping?: boolean }) {
   const { cart, cartTotal, isAuth, setCart, guestCart, guestCartTotal, updateGuestCartQty, removeFromGuestCart, replaceGuestCart, pendingCoupon, setPendingCoupon } = useStore();
   const navigate = useNavigate();
   const [couponCode, setCouponCode] = useState(pendingCoupon);
@@ -290,7 +290,7 @@ export default function CartPage() {
                     {shipping === 0 ? 'FREE' : `₹${(shipping / 100).toLocaleString('en-IN')}`}
                   </span>
                 </div>
-                {shipping > 0 && activeTotal > 0 && (
+                {showFreeShipping && shipping > 0 && activeTotal > 0 && (
                   <p className="text-[11px] text-amber-600">Add ₹{((FREE_SHIPPING_THRESHOLD - activeTotal) / 100).toLocaleString('en-IN')} more for free shipping!</p>
                 )}
               </div>

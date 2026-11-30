@@ -199,6 +199,33 @@ test('catalog renders twelve products per page on desktop and mobile', async ({ 
   expect(requestedLimit).toBe('12');
 });
 
+test('free shipping flag controls every promotional message', async ({ page }) => {
+  let enabled = false;
+  await page.route('**/api/v1/feature-flags', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ flags: { website_maintenance: false, guest_checkout_enabled: true, free_shipping_banner_enabled: enabled } }),
+  }));
+
+  await page.goto('/');
+  await expect(page.getByText('Free shipping on orders of ₹999 or more')).toHaveCount(0);
+  await expect(page.locator('footer').getByText('Free shipping', { exact: true })).toHaveCount(0);
+
+  await page.goto('/p/copper-wire-roll');
+  await expect(page.getByText('Free Delivery', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add to cart' }).first().click();
+  await page.goto('/cart');
+  await expect(page.getByText(/more for free shipping/)).toHaveCount(0);
+
+  enabled = true;
+  await page.reload();
+  await expect(page.getByText('Free shipping on orders of ₹999 or more')).toBeVisible();
+  await expect(page.locator('footer').getByText('Free shipping', { exact: true })).toBeVisible();
+  await expect(page.getByText(/more for free shipping/)).toBeVisible();
+  await page.goto('/p/led-work-light');
+  await expect(page.getByText('Free Delivery', { exact: true })).toBeVisible();
+});
+
 test('product detail omits customer reviews and still shows gallery and delivery', async ({ page }) => {
   const reviewRequests: string[] = [];
   page.on('request', (request) => {

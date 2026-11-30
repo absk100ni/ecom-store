@@ -8,7 +8,7 @@ import toast from 'react-hot-toast';
 import ProductCard from '../components/ui/ProductCard';
 import { trackViewContent, trackAddToCart } from '../lib/analytics';
 
-export default function ProductDetailPage() {
+export default function ProductDetailPage({ showFreeShipping = false }: { showFreeShipping?: boolean }) {
   const { id } = useParams();
   const [product, setProduct] = useState<any>(null);
   const [loadError, setLoadError] = useState('');
@@ -364,9 +364,9 @@ export default function ProductDetailPage() {
           </div>
 
           {/* Trust Badges */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className={`grid ${showFreeShipping ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
             {[
-              { icon: Truck, label: 'Free Delivery', sub: 'Above ₹999' },
+              ...(showFreeShipping ? [{ icon: Truck, label: 'Free Delivery', sub: 'Above ₹999' }] : []),
               { icon: Shield, label: 'Protected checkout', sub: 'Gateway payment' },
               { icon: RefreshCw, label: 'Returns', sub: 'See return policy' },
             ].map((badge) => (

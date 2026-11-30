@@ -11,7 +11,7 @@ const socialIcons: Record<string, React.ReactNode> = {
   Facebook: <Facebook className="w-4 h-4" />,
 };
 
-export default function Footer() {
+export default function Footer({ showFreeShipping = false }: { showFreeShipping?: boolean }) {
   const [categories, setCategories] = useState<any[]>([]);
 
   useEffect(() => {
@@ -23,8 +23,8 @@ export default function Footer() {
   return (
     <footer className="mt-auto bg-slate-950 text-slate-300 border-t-4 border-amber-400">
       <div className="border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 py-7 grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <FooterFact icon={Truck} title="Free shipping" detail="On orders of ₹999 or more" />
+        <div className={`max-w-7xl mx-auto px-4 py-7 grid grid-cols-1 ${showFreeShipping ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-5`}>
+          {showFreeShipping && <FooterFact icon={Truck} title="Free shipping" detail="On orders of ₹999 or more" />}
           <FooterFact icon={ShieldCheck} title="Protected checkout" detail="Payments handled by the configured gateway" />
           <FooterFact icon={PackageCheck} title="Order tracking" detail="Track with your order number and phone" />
         </div>
