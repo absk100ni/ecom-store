@@ -242,7 +242,13 @@ test('shipping charges and minimum online payment follow the new rules', async (
   await page.getByLabel('Pincode *').fill('121003');
   await page.getByLabel('Phone *').fill('9999999999');
   await page.getByRole('button', { name: /Continue to Review/ }).click();
-  await expect(page.getByText('Pay ₹89 now + ₹100 on delivery')).toBeVisible();
+  const partialOption = page.getByText('Pay ₹89 now + ₹100 on delivery');
+  await expect(partialOption).toBeVisible();
+  await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
+  await expect(partialOption).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pay ₹189' })).toBeVisible();
+  await page.locator('label').filter({ hasText: 'Pay ₹89 now' }).click();
+  await expect(page.getByRole('button', { name: 'Pay ₹89 (Advance)' })).toBeVisible();
 });
 
 test('orders above ₹999 charge ten percent shipping', async ({ page }) => {
