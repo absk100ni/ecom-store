@@ -96,7 +96,7 @@ async function mockStoreApi(page: Page) {
     if (path === '/guest/payment/create' && method === 'POST') return json({ gateway: 'mock', order_id: 'order-guest-1', amount: 27000 });
     if (path === '/guest/payment/verify' && method === 'POST') return json({ message: 'Payment verified', order_number: 'ORD-10001' });
     if (path === '/guest/orders/track' && method === 'GET') {
-      return json({ order_number: 'ORD-10001', status: 'shipped', payment_status: 'paid', total: 134800, advance_amount: 27000, cod_amount: 107800, created_at: '2026-11-14T10:00:00Z', items: [{ name: product.name, quantity: 1, price: product.price, image: product.thumbnail }], tracking: { awb: 'AWB123', courier_name: 'Test Courier', tracking_url: 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB123', events: [{ status: 'shipped', description: 'Left the warehouse', timestamp: '2026-11-14T12:00:00Z' }] } });
+      return json({ order_number: 'ORD-10001', status: 'processing', payment_status: 'paid', total: 134800, advance_amount: 27000, cod_amount: 107800, created_at: '2026-11-14T10:00:00Z', items: [{ name: product.name, quantity: 1, price: product.price, image: product.thumbnail }], tracking: { awb: 'AWB123', courier_name: 'Test Courier', tracking_url: 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB123', status: 'booked', provider_status: 'Pickup Pending', last_updated: '2026-11-14T12:00:00Z', events: [{ status: 'Pickup Pending', description: 'Pickup Pending', timestamp: '2026-11-14T12:00:00Z' }] } });
     }
     if (path === '/contact' && method === 'POST') return json({ message: 'Message received' }, 201);
     if (path === '/orders/order-delivered' && method === 'GET') return json({ id: 'order-delivered', order_number: 'ORD-30001', status: 'delivered', payment_status: 'paid', payment_plan: 'full', total: product.price, delivered_at: new Date().toISOString(), items: [{ product_id: product.id, name: product.name, quantity: 2, price: product.price }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' } });
@@ -281,8 +281,10 @@ test('guest tracking renders the backend shipment contract', async ({ page }) =>
   await page.getByRole('button', { name: 'Track Order' }).click();
   await expect(page.getByText('AWB123')).toBeVisible();
   await expect(page.getByText('Test Courier')).toBeVisible();
+  await expect(page.getByText('Courier Assigned')).toBeVisible();
+  await expect(page.getByText('Current status:')).toBeVisible();
+  await expect(page.getByText('Pickup Pending').first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Track shipment →' })).toHaveAttribute('href', 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB123');
-  await expect(page.getByText('Left the warehouse')).toBeVisible();
 });
 
 test('signed-in order history links to Shipmozo tracking', async ({ page }) => {
@@ -294,6 +296,28 @@ test('signed-in order history links to Shipmozo tracking', async ({ page }) => {
   await page.getByRole('button', { name: /Details/ }).click();
   await expect(page.getByText('Tracking: AWB-SIGNED-1')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Track shipment →' })).toHaveAttribute('href', 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB-SIGNED-1');
+});
+
+test('order detail activates courier assignment before the first pickup scan', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  await page.route('**/api/v1/orders/order-tracking', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    id: 'order-tracking', order_number: 'ORD-TRACK-1', status: 'processing', payment_status: 'paid', payment_plan: 'partial', total: 64800, advance_amount: 13000, cod_amount: 51800,
+    items: [{ product_id: product.id, name: product.name, quantity: 1, price: 59900 }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' },
+  }) }));
+  await page.route('**/api/v1/orders/order-tracking/tracking', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    status: 'booked', provider_status: 'Pickup Pending', awb: '14519145958101', courier: 'Delhivery Surface 0.5Kg', tracking_url: 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=14519145958101', last_updated: '2026-11-30T14:30:40Z',
+    events: [{ status: 'Pickup Pending', description: 'Pickup Pending', timestamp: '0001-01-01T00:00:00Z' }],
+  }) }));
+  await page.route('**/api/v1/orders/order-tracking/return', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"none"}' }));
+
+  await page.goto('/orders/order-tracking');
+  await expect(page.getByTestId('tracking-step-courier_assigned').locator('.bg-green-500')).toBeVisible();
+  await expect(page.getByText('Shipmozo: Pickup Pending')).toBeVisible();
+  await expect(page.getByText('Latest tracking activity')).toBeVisible();
+  await expect(page.getByText('This page refreshes tracking automatically every 30 seconds.')).toBeVisible();
 });
 
 test('guest can securely request a return from local order history', async ({ page }) => {

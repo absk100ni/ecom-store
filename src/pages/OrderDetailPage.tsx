@@ -11,12 +11,33 @@ import { STORE_NAME } from '../config/constants';
 import { retryRazorpayPayment } from '../lib/razorpay';
 import { orderStatusLabel, CLOSED_STATUSES, paymentIsPending, onlinePaymentLabel } from '../utils/orderStatus';
 
-const TIMELINE_STEPS = ['placed', 'confirmed', 'shipped', 'out_for_delivery', 'delivered'];
+const TIMELINE_STEPS = ['placed', 'confirmed', 'courier_assigned', 'shipped', 'out_for_delivery', 'delivered'];
 const STEP_LABELS: Record<string, string> = {
-  placed: 'Order Placed', confirmed: 'Confirmed', shipped: 'Shipped',
+  placed: 'Order Placed', confirmed: 'Confirmed', courier_assigned: 'Courier Assigned', shipped: 'Shipped',
   out_for_delivery: 'Out for Delivery', delivered: 'Delivered',
   delivery_failed: 'Delivery needs attention', rto_in_transit: 'Returning to sender', rto_delivered: 'Returned to sender',
 };
+
+function normalizedStatus(value?: string): string {
+  return (value || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+}
+
+function trackingStepIndex(orderStatus: string, tracking: any): number {
+  const statuses = [tracking?.status, tracking?.provider_status, orderStatus].map(normalizedStatus);
+  if (statuses.some((value) => value.includes('delivery_failed') || value.includes('rto') || value.includes('cancel'))) return -1;
+  if (statuses.some((value) => value.includes('deliver') && !value.includes('out_for') && !value.includes('failed') && !value.includes('rto'))) return 5;
+  if (statuses.some((value) => value.includes('out_for_delivery') || value === 'ofd')) return 4;
+  if (statuses.some((value) => value.includes('ship') || value.includes('picked') || value.includes('transit'))) return 3;
+  if (tracking?.awb || statuses.some((value) => value.includes('booked') || value.includes('assigned') || value.includes('pickup_pending'))) return 2;
+  if (statuses.some((value) => value.includes('confirm') || value.includes('processing'))) return 1;
+  return 0;
+}
+
+function usableTrackingTimestamp(value?: string): boolean {
+  if (!value) return false;
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && date.getUTCFullYear() > 2000;
+}
 
 export default function OrderDetailPage() {
   const { id } = useParams();
@@ -49,6 +70,23 @@ export default function OrderDetailPage() {
     }
   }, [isAuth, id]);
 
+  // Keep the local order and Shipmozo snapshot moving while this page is open.
+  // The backend only marks stale snapshots due; its leased poller owns provider
+  // calls so multiple open browsers cannot stampede Shipmozo.
+  useEffect(() => {
+    if (!isAuth || !id || (order && CLOSED_STATUSES.includes((order.status || '').toLowerCase()))) return;
+    const timer = window.setInterval(() => {
+      Promise.all([
+        api.getOrder(id),
+        api.getOrderTracking(id).catch(() => ({ data: null })),
+      ]).then(([orderResponse, trackingResponse]) => {
+        setOrder(orderResponse.data.order || orderResponse.data);
+        setTracking(trackingResponse.data);
+      }).catch(() => {});
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [isAuth, id, order?.status]);
+
   if (!isAuth) return <Navigate to="/login" />;
 
   if (loading) {
@@ -75,7 +113,7 @@ export default function OrderDetailPage() {
 
   const orderNum = order.order_number || order.OrderNumber || order.id;
   const status = (order.status || 'placed').toLowerCase();
-  const currentStepIndex = TIMELINE_STEPS.indexOf(status);
+  const currentStepIndex = trackingStepIndex(status, tracking);
   const items = order.items || order.line_items || [];
   const addr = order.shipping_address || {};
   const advanceAmount = order.advance_amount || 0;
@@ -289,7 +327,7 @@ export default function OrderDetailPage() {
               const isCompleted = i <= currentStepIndex;
               const isCurrent = i === currentStepIndex;
               return (
-                <div key={step} className="flex gap-4 pb-6 last:pb-0">
+                <div key={step} data-testid={`tracking-step-${step}`} className="flex gap-4 pb-6 last:pb-0">
                   <div className="flex flex-col items-center">
                     <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                       isCompleted ? 'bg-green-500 text-white' : 'bg-gray-200 text-gray-400'
@@ -304,11 +342,9 @@ export default function OrderDetailPage() {
                     <p className={`text-sm font-semibold ${isCompleted ? 'text-gray-900' : 'text-gray-400'}`}>
                       {STEP_LABELS[step] || step}
                     </p>
-                    {trackingEvents.find((e: any) => e.status?.toLowerCase() === step) && (
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {trackingEvents.find((e: any) => e.status?.toLowerCase() === step)?.description}
-                        {' · '}
-                        {new Date(trackingEvents.find((e: any) => e.status?.toLowerCase() === step)?.timestamp).toLocaleDateString('en-IN')}
+                    {isCurrent && tracking?.provider_status && (
+                      <p className="text-xs text-gray-500 mt-0.5 capitalize">
+                        Shipmozo: {tracking.provider_status}
                       </p>
                     )}
                   </div>
@@ -321,12 +357,40 @@ export default function OrderDetailPage() {
             <div className="mt-4 pt-4 border-t border-gray-100 text-sm text-gray-600">
               <p>AWB: <span className="font-mono font-medium">{tracking.awb}</span></p>
               {tracking.courier && <p>Courier: {tracking.courier}</p>}
+              {tracking.provider_status && <p>Current status: <span className="font-medium text-gray-800">{tracking.provider_status}</span></p>}
+              {tracking.expected_delivery_date && <p>Expected delivery: {tracking.expected_delivery_date}</p>}
+              {tracking.last_updated && usableTrackingTimestamp(tracking.last_updated) && (
+                <p className="text-xs text-gray-400 mt-1">Last checked {new Date(tracking.last_updated).toLocaleString('en-IN')}</p>
+              )}
               {tracking.tracking_url && (
-                <a href={tracking.tracking_url} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:underline text-sm mt-1 inline-block">
+                <a href={tracking.tracking_url} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:underline text-sm mt-2 inline-block font-semibold">
                   Track on courier website →
                 </a>
               )}
+              <p className="text-xs text-gray-400 mt-2">This page refreshes tracking automatically every 30 seconds.</p>
             </div>
+          )}
+
+          {trackingEvents.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-gray-100">
+              <h3 className="text-sm font-semibold text-gray-900 mb-3">Latest tracking activity</h3>
+              <div className="space-y-3">
+                {[...trackingEvents].reverse().slice(0, 5).map((event: any, index: number) => (
+                  <div key={`${event.status}-${event.timestamp || index}`} className="flex gap-3 text-sm">
+                    <span className="mt-1.5 h-2 w-2 rounded-full bg-primary-500 shrink-0" />
+                    <div>
+                      <p className="font-medium text-gray-800">{event.description || event.status}</p>
+                      {event.status && event.description && event.status !== event.description && <p className="text-xs text-gray-500">{event.status}</p>}
+                      {usableTrackingTimestamp(event.timestamp) && <p className="text-xs text-gray-400">{new Date(event.timestamp).toLocaleString('en-IN')}</p>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tracking?.awb && trackingEvents.length === 0 && (
+            <p className="mt-4 pt-4 border-t border-gray-100 text-xs text-gray-500">AWB assigned. Courier scan activity will appear after pickup.</p>
           )}
         </div>
 
