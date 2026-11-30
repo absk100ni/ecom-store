@@ -59,7 +59,6 @@ export default function Footer() {
           <li><Link to="/cart">Shopping cart</Link></li>
           <li><Link to="/orders">My orders</Link></li>
           <li><Link to="/track">Track an order</Link></li>
-          <li><Link to="/contact">Contact support</Link></li>
           <li><Link to="/refund-policy">Returns and refunds</Link></li>
         </FooterColumn>
 
