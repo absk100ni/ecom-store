@@ -53,6 +53,7 @@ export function openRazorpayModal(opts: OpenRazorpayOpts) {
     amount: payData.amount,
     currency: payData.currency || 'INR',
     name: STORE_NAME,
+    image: `${window.location.origin}/lucubra-logo.png`,
     description: `Order #${orderNumber}`,
     order_id: payData.razorpay_order_id,
     prefill: { name: prefillName || '', contact: prefillPhone || '' },

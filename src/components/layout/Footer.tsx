@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Cable, Facebook, Instagram, MapPin, PackageCheck, Phone, ShieldCheck, Truck, Youtube } from 'lucide-react';
+import { Facebook, Instagram, MapPin, PackageCheck, Phone, ShieldCheck, Truck, Youtube } from 'lucide-react';
 import * as api from '../../services/api';
 import { BUSINESS } from '../../config/business';
 import { SOCIAL_CHANNELS } from '../../config/social';
+import BrandLogo from '../ui/BrandLogo';
 
 const socialIcons: Record<string, React.ReactNode> = {
   Instagram: <Instagram className="w-4 h-4" />,
@@ -32,8 +33,8 @@ export default function Footer({ showFreeShipping = false }: { showFreeShipping?
 
       <div className="max-w-7xl mx-auto px-4 py-12 grid grid-cols-2 md:grid-cols-4 gap-8">
         <div className="col-span-2 md:col-span-1">
-          <Link to="/" className="inline-flex items-center gap-3 text-white">
-            <span className="w-9 h-9 border border-slate-700 flex items-center justify-center text-amber-400"><Cable className="w-5 h-5" /></span>
+          <Link to="/" className="inline-flex items-center gap-3 text-white" aria-label="Lucubra Electronics home">
+            <BrandLogo className="w-12 h-12 ring-1 ring-slate-700" alt="" />
             <span className="font-extrabold text-lg">LucubraElec</span>
           </Link>
           <p className="text-sm text-slate-400 mt-4 leading-relaxed">Electrical supplies, electronics components, lighting and practical hardware.</p>

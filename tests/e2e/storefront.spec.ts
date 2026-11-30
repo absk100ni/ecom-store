@@ -127,6 +127,9 @@ test('home uses truthful marketplace content', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Parts and equipment for the work that matters.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Shop by category' })).toBeVisible();
   await expect(page.getByText('20W LED Work Light').first()).toBeVisible();
+  await expect(page.locator('header img[src="/lucubra-logo.png"]')).toBeVisible();
+  await expect(page.locator('footer img[src="/lucubra-logo.png"]')).toBeVisible();
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.png');
   await expect(page.getByText(/Best Sellers|Deal of the Day|100% genuine/i)).toHaveCount(0);
   const footer = page.locator('footer');
   await expect(footer.getByRole('link', { name: 'Contact support' })).toHaveCount(0);

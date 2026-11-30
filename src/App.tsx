@@ -9,6 +9,7 @@ import Header from './components/layout/Header';
 import Footer from './components/layout/Footer';
 import MobileBottomNav from './components/layout/MobileBottomNav';
 import ErrorBoundary from './components/ui/ErrorBoundary';
+import BrandLogo from './components/ui/BrandLogo';
 
 // Pages
 import HomePage from './pages/HomePage';
@@ -89,11 +90,11 @@ function AppLayout() {
 
   const trackingRoute = location.pathname === '/track';
   if (!trackingRoute && (maintenance === null || flagsUnavailable)) {
-    return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><div className="max-w-lg text-center"><div className="text-amber-400 text-5xl mb-5">⚡</div><h1 className="text-2xl font-extrabold">We cannot confirm store availability</h1><p className="mt-4 text-slate-300">Please try again shortly. Existing orders can still be tracked.</p><a href="/track" className="mt-6 inline-block text-amber-300 underline">Track an order</a></div></div>;
+    return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><div className="max-w-lg text-center"><BrandLogo className="w-28 h-28 mx-auto mb-5 shadow-[0_0_35px_rgba(34,211,238,0.35)]" eager /><h1 className="text-2xl font-extrabold">We cannot confirm store availability</h1><p className="mt-4 text-slate-300">Please try again shortly. Existing orders can still be tracked.</p><a href="/track" className="mt-6 inline-block text-amber-300 underline">Track an order</a></div></div>;
   }
 
   if (!trackingRoute && maintenance === true) {
-    return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><div className="max-w-lg text-center"><div className="text-amber-400 text-5xl mb-5">⚡</div><h1 className="text-3xl font-extrabold">LucubraElec is temporarily under maintenance</h1><p className="mt-4 text-slate-300">We are making improvements. Please check again shortly.</p></div></div>;
+    return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><div className="max-w-lg text-center"><BrandLogo className="w-28 h-28 mx-auto mb-5 shadow-[0_0_35px_rgba(34,211,238,0.35)]" eager /><h1 className="text-3xl font-extrabold">LucubraElec is temporarily under maintenance</h1><p className="mt-4 text-slate-300">We are making improvements. Please check again shortly.</p></div></div>;
   }
 
   return (
