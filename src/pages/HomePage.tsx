@@ -2,6 +2,7 @@ import { Helmet } from 'react-helmet-async';
 import HeroBanner from '../components/home/HeroBanner';
 import CategoryGrid from '../components/home/CategoryGrid';
 import FeaturedProducts from '../components/home/FeaturedProducts';
+import FollowUs from '../components/home/FollowUs';
 
 export default function HomePage() {
   return (
@@ -10,6 +11,7 @@ export default function HomePage() {
       <HeroBanner />
       <CategoryGrid />
       <FeaturedProducts />
+      <FollowUs />
     </div>
   );
 }
