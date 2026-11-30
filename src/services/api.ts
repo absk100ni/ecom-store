@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { normalizeApiError } from '../utils/errorMessage';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 const api = axios.create({ baseURL: API_BASE, timeout: 15000, headers: { 'Content-Type': 'application/json' } });
@@ -15,13 +16,14 @@ api.interceptors.response.use(
   (r) => r,
   (error) => {
     if (error.response?.status === 401 && localStorage.getItem('token')) {
+      error.hadAuthToken = true;
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       if (!window.location.pathname.startsWith('/login')) {
         window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
       }
     }
-    return Promise.reject(error);
+    return Promise.reject(normalizeApiError(error));
   }
 );
 

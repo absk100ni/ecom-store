@@ -245,6 +245,25 @@ test('product detail omits customer reviews and still shows gallery and delivery
   await expect(page.getByText(/Estimated delivery: Tue, 17 Nov/)).toBeVisible();
 });
 
+test('rate limits use one friendly retry message', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  await page.route('**/api/v1/cart/add', (route) => route.fulfill({
+    status: 429,
+    contentType: 'application/json',
+    headers: { 'Retry-After': '600' },
+    body: JSON.stringify({ error: 'Rate limit exceeded', retry_after_seconds: 600 }),
+  }));
+  await page.goto('/p/led-work-light');
+  const addButton = page.getByRole('button', { name: 'Add to cart' }).first();
+  await addButton.click();
+  await addButton.click();
+  await expect(page.getByText("You're doing that a little too quickly. Please wait 10 minutes and try again.")).toHaveCount(1);
+  await expect(page.getByText('Rate limit exceeded')).toHaveCount(0);
+});
+
 test('guest can complete the guarded checkout journey', async ({ page }) => {
   let mockVerificationCalls = 0;
   let guestOrderPayload: any;
@@ -656,7 +675,7 @@ test('payment setup failure releases the placed order and allows retry', async (
   await page.getByRole('button', { name: /Continue to Review/ }).click();
   await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
   await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
-  await expect(page.getByText('Payment gateway is temporarily unavailable. Please try again.')).toBeVisible();
+  await expect(page.getByText('Payments are temporarily unavailable. Please try again shortly.')).toBeVisible();
   await expect.poll(() => abandons).toBe(1);
   // Cart is intact and the customer can retry; the retry uses a fresh key.
   await expect(page.getByRole('button', { name: /Pay ₹1,299/ })).toBeVisible();

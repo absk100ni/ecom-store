@@ -4,7 +4,7 @@ import { Package, Home, ChevronRight, MapPin, CreditCard, Truck, CheckCircle, Cl
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { openDocumentWindow, showDocument, closeDocumentWindow, documentErrorMessage } from '../utils/openDocument';
 import { BUSINESS } from '../config/business';
 import { STORE_NAME } from '../config/constants';

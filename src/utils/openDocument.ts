@@ -1,3 +1,5 @@
+import { friendlyApiErrorMessage } from './errorMessage';
+
 // Opens a server-rendered HTML document (invoice, credit note) in a new tab.
 //
 // Browsers only allow window.open inside the user's click; after an `await`
@@ -34,15 +36,7 @@ export function closeDocumentWindow(win: Window | null) {
   if (win && !win.closed) win.close();
 }
 
-// Error bodies arrive as a JSON string when the request used responseType:'text'.
+// Error bodies arrive as JSON strings when the request used responseType:'text'.
 export function documentErrorMessage(error: any, fallback: string): string {
-  const data = error?.response?.data;
-  if (data && typeof data === 'object' && data.error) return data.error;
-  if (typeof data === 'string') {
-    try {
-      const parsed = JSON.parse(data);
-      if (parsed?.error) return parsed.error;
-    } catch { /* not JSON */ }
-  }
-  return fallback;
+  return friendlyApiErrorMessage(error, fallback);
 }

@@ -4,7 +4,7 @@ import { ShoppingCart, Package, Minus, Plus, ChevronRight, Home, Truck, Shield, 
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import ProductCard from '../components/ui/ProductCard';
 import { trackViewContent, trackAddToCart } from '../lib/analytics';
 

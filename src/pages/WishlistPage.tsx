@@ -4,7 +4,7 @@ import { Heart, Home, ChevronRight, ShoppingCart, Trash2, Package } from 'lucide
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 
 export default function WishlistPage() {
   const { isAuth } = useStore();

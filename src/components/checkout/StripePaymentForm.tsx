@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { loadStripe, Stripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { Loader2, ArrowLeft, Lock } from 'lucide-react';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 
 // Module-level cache: one loadStripe promise per publishable key
 const stripeCache: Record<string, Promise<Stripe | null>> = {};

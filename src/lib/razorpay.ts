@@ -1,7 +1,7 @@
 // Shared Razorpay checkout flow — used by checkout page and order retry.
 import * as api from '../services/api';
 import { STORE_NAME } from '../config/constants';
-import toast from 'react-hot-toast';
+import toast from './toast';
 
 declare global {
   interface Window { Razorpay: any; }

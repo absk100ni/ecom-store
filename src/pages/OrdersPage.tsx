@@ -4,7 +4,7 @@ import { Package, ChevronRight, Home, Calendar, MapPin, CreditCard, Truck, Eye, 
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { STORE_NAME } from '../config/constants';
 import { retryRazorpayPayment } from '../lib/razorpay';
 import { orderStatusLabel, paymentIsPending } from '../utils/orderStatus';

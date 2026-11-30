@@ -4,7 +4,7 @@ import { MapPin, CreditCard, Shield, Truck, ChevronRight, Home, Package, CheckCi
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import StripePaymentForm from '../components/checkout/StripePaymentForm';
 import { trackBeginCheckout, trackPurchase } from '../lib/analytics';
 import { STORE_NAME, getShippingCost, FREE_SHIPPING_THRESHOLD, MAX_SAVED_ADDRESSES } from '../config/constants';
@@ -245,7 +245,7 @@ export default function CheckoutPage() {
       });
 
       if (result.error) {
-        toast.error('Payment failed: ' + (result.error.message || 'Unknown error'));
+        toast.error('We could not complete the payment. Please try again.');
         setStep('review');
         return;
       }
@@ -274,7 +274,7 @@ export default function CheckoutPage() {
         setStep('review');
       }
     } catch (err: any) {
-      toast.error('Cashfree checkout error: ' + (err.message || 'Unknown'));
+      toast.error('Payments are temporarily unavailable. Please try again shortly.');
       setStep('review');
     }
   };

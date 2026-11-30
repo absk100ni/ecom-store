@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Search, Package, Truck, CheckCircle, Clock, ChevronRight, Home, MapPin, CreditCard, AlertCircle, FileText, RotateCcw, XCircle, Loader2 } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { openDocumentWindow, showDocument, closeDocumentWindow, documentErrorMessage } from '../utils/openDocument';
 import { orderStatusLabel, onlinePaymentLabel } from '../utils/orderStatus';
 import { STORE_NAME } from '../config/constants';

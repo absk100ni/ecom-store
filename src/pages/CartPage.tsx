@@ -4,7 +4,7 @@ import { ShoppingCart, Package, Minus, Plus, Trash2, Tag, ArrowRight, ShoppingBa
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { STORE_NAME, getShippingCost, FREE_SHIPPING_THRESHOLD } from '../config/constants';
 
 export default function CartPage({ showFreeShipping = false }: { showFreeShipping?: boolean }) {

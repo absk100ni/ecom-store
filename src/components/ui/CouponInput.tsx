@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Tag, X, Loader2 } from 'lucide-react';
 import * as api from '../../services/api';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 
 interface Props {
   onApplied: (code: string, discount: number) => void;
