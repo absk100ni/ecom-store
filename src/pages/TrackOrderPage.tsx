@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Package, Truck, CheckCircle, Clock, ChevronRight, Home, MapPin, CreditCard, AlertCircle, FileText, RotateCcw, XCircle, Loader2 } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
@@ -90,18 +90,6 @@ export default function TrackOrderPage() {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    const trackedPhone = activeRef?.phone || phone.trim();
-    const terminalStatus = normalizedStatus(order?.status);
-    if (!order?.order_number || trackedPhone.length !== 10 || terminalStatus.includes('deliver') || terminalStatus.includes('cancel') || terminalStatus.includes('rto') || terminalStatus.includes('refund')) return;
-    const timer = window.setInterval(() => {
-      api.guestTrackOrder(order.order_number, trackedPhone)
-        .then((response) => setOrder(response.data))
-        .catch(() => {});
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, [order?.order_number, order?.status, activeRef?.phone, phone]);
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -360,7 +348,7 @@ export default function TrackOrderPage() {
                     Track shipment →
                   </a>
                 )}
-                <p className="pt-1 text-xs text-gray-400">This page refreshes tracking automatically every 30 seconds.</p>
+                <p className="pt-1 text-xs text-gray-400">Shipmozo status is checked about once per hour. Courier scans can take up to an hour to appear here; use the tracking link for the latest available status.</p>
                 {order.tracking.events && order.tracking.events.length > 0 ? (
                   <div className="pt-3 mt-2 border-t border-gray-200 space-y-3">
                     {[...order.tracking.events].reverse().slice(0, 5).map((event, index) => (

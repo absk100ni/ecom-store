@@ -70,23 +70,6 @@ export default function OrderDetailPage() {
     }
   }, [isAuth, id]);
 
-  // Keep the local order and Shipmozo snapshot moving while this page is open.
-  // The backend only marks stale snapshots due; its leased poller owns provider
-  // calls so multiple open browsers cannot stampede Shipmozo.
-  useEffect(() => {
-    if (!isAuth || !id || (order && CLOSED_STATUSES.includes((order.status || '').toLowerCase()))) return;
-    const timer = window.setInterval(() => {
-      Promise.all([
-        api.getOrder(id),
-        api.getOrderTracking(id).catch(() => ({ data: null })),
-      ]).then(([orderResponse, trackingResponse]) => {
-        setOrder(orderResponse.data.order || orderResponse.data);
-        setTracking(trackingResponse.data);
-      }).catch(() => {});
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, [isAuth, id, order?.status]);
-
   if (!isAuth) return <Navigate to="/login" />;
 
   if (loading) {
@@ -367,7 +350,7 @@ export default function OrderDetailPage() {
                   Track on courier website →
                 </a>
               )}
-              <p className="text-xs text-gray-400 mt-2">This page refreshes tracking automatically every 30 seconds.</p>
+              <p className="text-xs text-gray-400 mt-2">Shipmozo status is checked about once per hour. Courier scans can take up to an hour to appear here; use the courier link for the latest available status.</p>
             </div>
           )}
 

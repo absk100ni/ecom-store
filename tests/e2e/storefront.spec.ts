@@ -317,7 +317,7 @@ test('order detail activates courier assignment before the first pickup scan', a
   await expect(page.getByTestId('tracking-step-courier_assigned').locator('.bg-green-500')).toBeVisible();
   await expect(page.getByText('Shipmozo: Pickup Pending')).toBeVisible();
   await expect(page.getByText('Latest tracking activity')).toBeVisible();
-  await expect(page.getByText('This page refreshes tracking automatically every 30 seconds.')).toBeVisible();
+  await expect(page.getByText(/Shipmozo status is checked about once per hour/)).toBeVisible();
 });
 
 test('guest can securely request a return from local order history', async ({ page }) => {
