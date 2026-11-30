@@ -144,6 +144,30 @@ test('catalog sends sorting and price filtering to the backend', async ({ page }
   await expect.poll(() => productRequests.some((url) => url.includes('sort=price_asc') && url.includes('max_price=49999'))).toBeTruthy();
 });
 
+test('catalog renders twelve products per page on desktop and mobile', async ({ page }) => {
+  const twelveProducts = Array.from({ length: 12 }, (_, index) => ({
+    ...product,
+    id: `page-product-${index + 1}`,
+    slug: `page-product-${index + 1}`,
+    name: `Page Product ${index + 1}`,
+    sku: `PAGE-${index + 1}`,
+  }));
+  let requestedLimit = '';
+  await page.route('**/api/v1/products?**', async (route) => {
+    const url = new URL(route.request().url());
+    requestedLimit = url.searchParams.get('limit') || '';
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ products: twelveProducts, total: 25, page: 1, limit: 12, total_pages: 3 }),
+    });
+  });
+  await page.goto('/products');
+  await expect(page.locator('article')).toHaveCount(12);
+  await expect(page.getByText('Showing 1–12 of 25 products')).toBeVisible();
+  expect(requestedLimit).toBe('12');
+});
+
 test('product detail shows real reviews, gallery and courier result', async ({ page }) => {
   await page.goto('/p/led-work-light');
   await expect(page.getByRole('heading', { name: product.name })).toBeVisible();

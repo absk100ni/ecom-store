@@ -22,6 +22,8 @@ const PRICE_RANGES = [
   { label: 'Above ₹10,000', min: 1000000, max: Infinity },
 ];
 
+const PAGE_SIZE = 12;
+
 export default function ProductsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState<any[]>([]);
@@ -40,7 +42,7 @@ export default function ProductsPage() {
   // URL param carries the slug (matches backend product.category); resolve to display name for UI
   const categoryLabel =
     categories.find((c) => (c.slug || c.name) === category)?.name || category;
-  const limit = 6;
+  const limit = PAGE_SIZE;
 
   useEffect(() => {
     api.getCategories().then((r) => setCategories(r.data.categories || [])).catch(() => {});
@@ -254,7 +256,7 @@ export default function ProductsPage() {
           {/* Product Grid */}
           {loading ? (
             <div className={`grid ${view === 'list' ? 'grid-cols-1 gap-4' : 'grid-cols-2 md:grid-cols-3 gap-4'}`}>
-              {Array.from({ length: 6 }).map((_, i) => (
+              {Array.from({ length: PAGE_SIZE }).map((_, i) => (
                 <div key={i} className="card">
                   <div className="aspect-square shimmer" />
                   <div className="p-3 space-y-2">
