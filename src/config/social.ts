@@ -13,16 +13,16 @@ const env = import.meta.env;
 // so there is no second enable flag that can silently hide configured accounts.
 export const SOCIAL_CHANNELS: SocialChannel[] = [
   {
-    name: 'Instagram' as const,
-    url: env.VITE_INSTAGRAM_URL || '',
-    handle: env.VITE_INSTAGRAM_HANDLE || '@lucubraelec',
-    cta: 'Watch our latest reels',
-  },
-  {
     name: 'YouTube' as const,
     url: env.VITE_YOUTUBE_URL || '',
     handle: env.VITE_YOUTUBE_HANDLE || 'LucubraElec',
     cta: 'Unboxings & reviews',
+  },
+  {
+    name: 'Instagram' as const,
+    url: env.VITE_INSTAGRAM_URL || '',
+    handle: env.VITE_INSTAGRAM_HANDLE || '@lucubraelec',
+    cta: 'Watch our latest reels',
   },
   {
     name: 'Facebook' as const,

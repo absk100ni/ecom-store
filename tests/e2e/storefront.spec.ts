@@ -140,6 +140,15 @@ test('social links are highlighted below the banner and stay horizontal on mobil
   await expect(social.getByRole('link', { name: /Instagram/ })).toHaveAttribute('target', '_blank');
   await expect(social.getByRole('link', { name: /YouTube/ })).toHaveAttribute('target', '_blank');
   await expect(social.getByRole('link', { name: /Facebook/ })).toHaveAttribute('target', '_blank');
+  const channelOrder = await social.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('aria-label')?.split(',')[0]));
+  expect(channelOrder).toEqual(['YouTube', 'Instagram', 'Facebook']);
+
+  // Phones have no hover state. Focus and active styles provide the equivalent
+  // visual feedback for keyboard and touch/press interaction.
+  const firstChannel = social.getByRole('link').first();
+  await firstChannel.focus();
+  await expect(firstChannel).toHaveCSS('background-color', 'rgb(251, 191, 36)');
+  await expect(firstChannel).toHaveClass(/active:bg-amber-400/);
 
   const verticalOrder = await Promise.all([hero, social, categories].map(async (locator) => (await locator.boundingBox())?.y || 0));
   expect(verticalOrder[0]).toBeLessThan(verticalOrder[1]);

@@ -32,16 +32,16 @@ export default function FollowUs() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${channel.name}, opens in a new tab`}
-                  className="group relative flex min-w-0 flex-col items-center justify-center px-2 py-4 text-center transition-colors hover:bg-amber-400 focus-visible:bg-amber-400 focus-visible:outline-none sm:px-4 sm:py-5 md:py-6"
+                  className="group relative flex min-w-0 flex-col items-center justify-center px-2 py-4 text-center transition-colors hover:bg-amber-400 focus:bg-amber-400 active:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white sm:px-4 sm:py-5 md:py-6"
                 >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-600 bg-slate-900 text-amber-400 transition-colors group-hover:border-slate-950 group-hover:bg-slate-950 group-hover:text-amber-300 sm:h-11 sm:w-11">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-600 bg-slate-900 text-amber-400 transition-colors group-hover:border-slate-950 group-hover:bg-slate-950 group-hover:text-amber-300 group-focus:border-slate-950 group-focus:bg-slate-950 group-focus:text-amber-300 group-active:border-slate-950 group-active:bg-slate-950 group-active:text-amber-300 sm:h-11 sm:w-11">
                     <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                   </span>
-                  <span className="mt-2 flex max-w-full items-center gap-1 text-xs font-bold text-white group-hover:text-slate-950 sm:text-sm md:text-base">
+                  <span className="mt-2 flex max-w-full items-center gap-1 text-xs font-bold text-white group-hover:text-slate-950 group-focus:text-slate-950 group-active:text-slate-950 sm:text-sm md:text-base">
                     {channel.name}
                     <ArrowUpRight className="hidden h-3.5 w-3.5 sm:block" />
                   </span>
-                  <span className="mt-0.5 max-w-full truncate text-[9px] text-slate-400 group-hover:text-slate-800 sm:text-[11px] md:text-xs">{channel.handle}</span>
+                  <span className="mt-0.5 max-w-full truncate text-[9px] text-slate-400 group-hover:text-slate-800 group-focus:text-slate-800 group-active:text-slate-800 sm:text-[11px] md:text-xs">{channel.handle}</span>
                 </a>
               );
             })}
