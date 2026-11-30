@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Cable, Facebook, Instagram, Mail, MapPin, PackageCheck, Phone, ShieldCheck, Truck, Youtube } from 'lucide-react';
+import { Cable, Facebook, Instagram, MapPin, PackageCheck, Phone, ShieldCheck, Truck, Youtube } from 'lucide-react';
 import * as api from '../../services/api';
 import { BUSINESS } from '../../config/business';
 import { SOCIAL_CHANNELS } from '../../config/social';
@@ -66,7 +66,6 @@ export default function Footer() {
         <div>
           <h3 className="footer-heading">Contact</h3>
           <ul className="space-y-3 text-sm text-slate-400">
-            <li className="flex gap-2"><Mail className="w-4 h-4 mt-0.5 shrink-0" /><a href={`mailto:${BUSINESS.supportEmail}`} className="hover:text-white break-all">{BUSINESS.supportEmail}</a></li>
             <li className="flex gap-2"><Phone className="w-4 h-4 mt-0.5 shrink-0" /><span>{BUSINESS.supportPhone}</span></li>
             <li className="flex gap-2"><MapPin className="w-4 h-4 mt-0.5 shrink-0" /><span>{BUSINESS.address}</span></li>
           </ul>

@@ -128,6 +128,9 @@ test('home uses truthful marketplace content', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Shop by category' })).toBeVisible();
   await expect(page.getByText('20W LED Work Light').first()).toBeVisible();
   await expect(page.getByText(/Best Sellers|Deal of the Day|100% genuine/i)).toHaveCount(0);
+  const footer = page.locator('footer');
+  await expect(footer.getByRole('link', { name: 'Contact support' })).toBeVisible();
+  await expect(footer.locator('a[href^="mailto:"]')).toHaveCount(0);
 });
 
 test('social links are highlighted below the banner and stay horizontal on mobile', async ({ page }) => {
@@ -196,12 +199,16 @@ test('catalog renders twelve products per page on desktop and mobile', async ({ 
   expect(requestedLimit).toBe('12');
 });
 
-test('product detail shows real reviews, gallery and courier result', async ({ page }) => {
+test('product detail omits customer reviews and still shows gallery and delivery', async ({ page }) => {
+  const reviewRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/reviews/product/')) reviewRequests.push(request.url());
+  });
   await page.goto('/p/led-work-light');
   await expect(page.getByRole('heading', { name: product.name })).toBeVisible();
-  await page.getByRole('button', { name: 'Reviews (2)' }).click();
-  await expect(page.getByText('4.5')).toBeVisible();
-  await expect(page.getByText('2 customer reviews')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Reviews/ })).toHaveCount(0);
+  await expect(page.getByText(/customer reviews|No customer reviews/i)).toHaveCount(0);
+  expect(reviewRequests).toHaveLength(0);
   await expect(page.getByRole('button', { name: `View another image of ${product.name}` })).toHaveCount(2);
   await page.getByPlaceholder('Enter pincode').fill('121003');
   await page.getByRole('button', { name: 'Check', exact: true }).click();
