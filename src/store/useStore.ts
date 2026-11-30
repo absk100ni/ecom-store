@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 interface CartItem { product_id: string; variant_id?: string; variant_label?: string; name: string; price: number; quantity: number; image?: string; stock?: number; available?: boolean; advance_percent?: number; }
-interface User { id: string; phone: string; name?: string; }
+interface User { id: string; phone: string; name?: string; email?: string; }
 
 // ── Guest (local) cart helpers ──
 const GUEST_CART_KEY = 'guest_cart';

@@ -49,7 +49,7 @@ export default function CheckoutPage() {
   const [orderNumber, setOrderNumber] = useState('');
   const [guestToken, setGuestToken] = useState('');
   const [addr, setAddr] = useState({
-    name: '', line1: '', line2: '', city: '', state: '', pincode: '', phone: ''
+    name: '', email: '', line1: '', line2: '', city: '', state: '', pincode: '', phone: ''
   });
   const [paymentPlan, setPaymentPlan] = useState<'partial' | 'full'>('partial');
   const [couponCode, setCouponCode] = useState('');
@@ -93,6 +93,9 @@ export default function CheckoutPage() {
   // profile so they do not retype what the store already knows.
   useEffect(() => {
     if (!isAuth) return;
+    if (user) {
+      setAddr((current) => ({ ...current, name: current.name || user.name || '', email: current.email || user.email || '', phone: current.phone || user.phone || '' }));
+    }
     api.getAddresses()
       .then((response) => {
         const list = response.data.addresses || [];
@@ -100,13 +103,11 @@ export default function CheckoutPage() {
         const preferred = list.find((item: any) => item.is_default) || list[0];
         if (preferred) {
           setSelectedAddressId(preferred.id);
-          setAddr({ name: preferred.name || '', line1: preferred.line1 || '', line2: preferred.line2 || '', city: preferred.city || '', state: preferred.state || '', pincode: preferred.pincode || '', phone: preferred.phone || '' });
-        } else if (user) {
-          setAddr((current) => ({ ...current, name: current.name || user.name || '', phone: current.phone || user.phone || '' }));
+          setAddr((current) => ({ name: preferred.name || current.name, email: preferred.email || current.email || user?.email || '', line1: preferred.line1 || '', line2: preferred.line2 || '', city: preferred.city || '', state: preferred.state || '', pincode: preferred.pincode || '', phone: preferred.phone || current.phone }));
         }
       })
       .catch(() => {});
-  }, [isAuth]);
+  }, [isAuth, user]);
 
   // Coupon applied on the cart page is re-validated here once per (code, total).
   const validatedCouponRef = useRef('');
@@ -197,6 +198,9 @@ export default function CheckoutPage() {
     }
     if (!addr.name || !addr.line1 || !addr.city || !addr.state || !addr.pincode || !addr.phone) {
       toast.error('Please fill all required fields'); return;
+    }
+    if (addr.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr.email)) {
+      toast.error('Please enter a valid email address'); return;
     }
     if (addr.phone.length !== 10) { toast.error('Please enter a valid 10-digit phone number'); return; }
     if (addr.pincode.length !== 6 || addr.pincode.startsWith('0')) { toast.error('Please enter a valid 6-digit pincode'); return; }
@@ -618,7 +622,7 @@ export default function CheckoutPage() {
                     <div className="grid sm:grid-cols-2 gap-2">
                       {savedAddresses.map((saved: any) => (
                         <button type="button" key={saved.id}
-                          onClick={() => { setSelectedAddressId(saved.id); setAddr({ name: saved.name || '', line1: saved.line1 || '', line2: saved.line2 || '', city: saved.city || '', state: saved.state || '', pincode: saved.pincode || '', phone: saved.phone || '' }); }}
+                          onClick={() => { setSelectedAddressId(saved.id); setAddr({ name: saved.name || '', email: saved.email || addr.email || user?.email || '', line1: saved.line1 || '', line2: saved.line2 || '', city: saved.city || '', state: saved.state || '', pincode: saved.pincode || '', phone: saved.phone || '' }); }}
                           className={`text-left rounded-xl border p-3 text-sm ${selectedAddressId === saved.id ? 'border-primary-500 bg-primary-50' : 'border-gray-200 hover:border-gray-300'}`}>
                           <p className="font-semibold text-gray-900">{saved.name}{saved.is_default && <span className="ml-2 text-[10px] uppercase text-primary-700">default</span>}</p>
                           <p className="text-gray-600 line-clamp-2">{saved.line1}{saved.line2 ? `, ${saved.line2}` : ''}, {saved.city}, {saved.state} - {saved.pincode}</p>
@@ -633,6 +637,12 @@ export default function CheckoutPage() {
                     <label htmlFor="checkout-name" className="block text-sm font-medium text-gray-700 mb-1">Full Name *</label>
                     <input id="checkout-name" autoComplete="name" className="input-field" placeholder="John Doe" value={addr.name}
                       onChange={(e) => setAddr({ ...addr, name: e.target.value })} required />
+                  </div>
+                  <div>
+                    <label htmlFor="checkout-email" className="block text-sm font-medium text-gray-700 mb-1">Email address <span className="font-normal text-gray-400">(optional)</span></label>
+                    <input id="checkout-email" type="email" autoComplete="email" className="input-field" placeholder="you@example.com" value={addr.email}
+                      onChange={(e) => setAddr({ ...addr, email: e.target.value.trim() })} />
+                    <p className="mt-1 text-xs text-gray-400">Used for order confirmation and delivery updates.</p>
                   </div>
                   <div>
                     <label htmlFor="checkout-address-line1" className="block text-sm font-medium text-gray-700 mb-1">Address Line 1 *</label>
@@ -695,6 +705,7 @@ export default function CheckoutPage() {
                     <p className="font-semibold text-gray-900">{addr.name}</p>
                     <p>{addr.line1}{addr.line2 ? `, ${addr.line2}` : ''}</p>
                     <p>{addr.city}, {addr.state} - {addr.pincode}</p>
+                    {addr.email && <p className="text-gray-500">✉ {addr.email}</p>}
                     <p className="text-gray-500">📞 {addr.phone}</p>
                   </div>
                 </div>

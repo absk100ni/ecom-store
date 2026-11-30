@@ -244,8 +244,10 @@ test('product detail omits customer reviews and still shows gallery and delivery
 
 test('guest can complete the guarded checkout journey', async ({ page }) => {
   let mockVerificationCalls = 0;
+  let guestOrderPayload: any;
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().includes('/api/v1/guest/payment/verify')) mockVerificationCalls++;
+    if (request.method() === 'POST' && request.url().endsWith('/api/v1/guest/orders')) guestOrderPayload = request.postDataJSON();
   });
   await page.goto('/p/led-work-light');
   await page.getByRole('button', { name: 'Add to cart' }).first().click();
@@ -253,6 +255,7 @@ test('guest can complete the guarded checkout journey', async ({ page }) => {
   await expect(page.getByText(product.name).first()).toBeVisible();
   await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
   await page.getByLabel('Full Name *').fill('A Customer');
+  await page.getByLabel(/Email address/).fill('guest@example.com');
   await page.getByLabel('Address Line 1 *').fill('10 Market Road');
   await page.getByLabel('City *').fill('Faridabad');
   await page.getByLabel('State *').fill('Haryana');
@@ -265,6 +268,7 @@ test('guest can complete the guarded checkout journey', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Order Placed Successfully!' })).toBeVisible();
   await expect(page.getByText('ORD-10001', { exact: true })).toBeVisible();
   await expect.poll(() => mockVerificationCalls).toBe(1);
+  expect(guestOrderPayload.shipping_address.email).toBe('guest@example.com');
 });
 
 test('guest tracking renders the backend shipment contract', async ({ page }) => {
@@ -443,7 +447,7 @@ test('coupon applied in the cart carries into checkout', async ({ page }) => {
 test('signed-in checkout prefills the default saved address', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
-    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999', email: 'customer@example.com' }));
   });
   await page.route('**/api/v1/user/addresses', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ addresses: [
     { id: 'address-2', name: 'Office', line1: '5 Industrial Area', city: 'Gurugram', state: 'Haryana', pincode: '122001', phone: '8888888888', is_default: false },
@@ -452,11 +456,13 @@ test('signed-in checkout prefills the default saved address', async ({ page }) =
   await page.route('**/api/v1/cart', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cart: { items: [{ product_id: product.id, name: product.name, price: product.price, quantity: 1, stock: 4, available: true, advance_percent: 20 }] }, total: product.price }) }));
   await page.goto('/checkout');
   await expect(page.getByLabel('Full Name *')).toHaveValue('A Customer');
+  await expect(page.getByLabel(/Email address/)).toHaveValue('customer@example.com');
   await expect(page.getByLabel('Pincode *')).toHaveValue('121003');
   await expect(page.getByLabel('Address Line 2')).toHaveValue('Sector 7');
   await page.getByRole('button', { name: /Office/ }).click();
   await expect(page.getByLabel('Pincode *')).toHaveValue('122001');
   await expect(page.getByLabel('Phone *')).toHaveValue('8888888888');
+  await expect(page.getByLabel(/Email address/)).toHaveValue('customer@example.com');
 });
 
 test('cancelled order with a pending refund never shows payment due', async ({ page }) => {
