@@ -67,7 +67,7 @@ export default function Header() {
               <BrandLogo className="w-11 h-11 shadow-sm" alt="" eager />
               <div className="hidden sm:block">
                 <span className="font-extrabold text-xl text-slate-950 tracking-tight">Lucubra</span>
-                <span className="font-extrabold text-xl text-amber-600 tracking-tight">Elec</span>
+                <span className="font-extrabold text-xl text-cyan-600 tracking-tight">Elec</span>
               </div>
             </Link>
 
