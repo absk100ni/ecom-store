@@ -96,7 +96,7 @@ async function mockStoreApi(page: Page) {
     if (path === '/guest/payment/create' && method === 'POST') return json({ gateway: 'mock', order_id: 'order-guest-1', amount: 27000 });
     if (path === '/guest/payment/verify' && method === 'POST') return json({ message: 'Payment verified', order_number: 'ORD-10001' });
     if (path === '/guest/orders/track' && method === 'GET') {
-      return json({ order_number: 'ORD-10001', status: 'shipped', payment_status: 'paid', total: 134800, advance_amount: 27000, cod_amount: 107800, created_at: '2026-11-14T10:00:00Z', items: [{ name: product.name, quantity: 1, price: product.price, image: product.thumbnail }], tracking: { awb: 'AWB123', courier_name: 'Test Courier', events: [{ status: 'shipped', description: 'Left the warehouse', timestamp: '2026-11-14T12:00:00Z' }] } });
+      return json({ order_number: 'ORD-10001', status: 'shipped', payment_status: 'paid', total: 134800, advance_amount: 27000, cod_amount: 107800, created_at: '2026-11-14T10:00:00Z', items: [{ name: product.name, quantity: 1, price: product.price, image: product.thumbnail }], tracking: { awb: 'AWB123', courier_name: 'Test Courier', tracking_url: 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB123', events: [{ status: 'shipped', description: 'Left the warehouse', timestamp: '2026-11-14T12:00:00Z' }] } });
     }
     if (path === '/contact' && method === 'POST') return json({ message: 'Message received' }, 201);
     if (path === '/orders/order-delivered' && method === 'GET') return json({ id: 'order-delivered', order_number: 'ORD-30001', status: 'delivered', payment_status: 'paid', payment_plan: 'full', total: product.price, delivered_at: new Date().toISOString(), items: [{ product_id: product.id, name: product.name, quantity: 2, price: product.price }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' } });
@@ -108,7 +108,7 @@ async function mockStoreApi(page: Page) {
     if (path === '/orders/order-pending/return' && method === 'GET') return json({ error: 'No return request found' }, 404);
     if (path === '/payment/create' && method === 'POST') return json({ gateway: 'razorpay', razorpay_key_id: 'rzp_test_key', razorpay_order_id: 'order_gateway_1', amount: product.price, currency: 'INR' });
     if (path === '/payment/verify' && method === 'POST') { pendingPaid = true; return json({ message: 'Payment verified', order_number: 'ORD-40001' }); }
-    if (path === '/orders' && method === 'GET') return json({ orders: [{ id: 'order-1', order_number: 'ORD-20001', status: orderStatus, payment_status: 'paid', payment_plan: 'full', total: product.price, advance_amount: product.price, cod_amount: 0, created_at: '2026-11-14T10:00:00Z', items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' } }] });
+    if (path === '/orders' && method === 'GET') return json({ orders: [{ id: 'order-1', order_number: 'ORD-20001', status: orderStatus, payment_status: 'paid', payment_plan: 'full', total: product.price, advance_amount: product.price, cod_amount: 0, tracking_id: 'AWB-SIGNED-1', tracking_url: 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB-SIGNED-1', created_at: '2026-11-14T10:00:00Z', items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' } }] });
     if (path === '/orders/order-1' && method === 'GET') return json({ id: 'order-1', order_number: 'ORD-20001', status: orderStatus, payment_status: 'paid', payment_plan: 'full', total: product.price, advance_amount: product.price, cod_amount: 0, created_at: '2026-11-14T10:00:00Z', items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' } });
     if (path === '/orders/order-1/tracking' && method === 'GET') return json({ events: [] });
     if (path === '/orders/order-1/return' && method === 'GET') return json({ error: 'No return request found' }, 404);
@@ -278,7 +278,19 @@ test('guest tracking renders the backend shipment contract', async ({ page }) =>
   await page.getByRole('button', { name: 'Track Order' }).click();
   await expect(page.getByText('AWB123')).toBeVisible();
   await expect(page.getByText('Test Courier')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Track shipment →' })).toHaveAttribute('href', 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB123');
   await expect(page.getByText('Left the warehouse')).toBeVisible();
+});
+
+test('signed-in order history links to Shipmozo tracking', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  await page.goto('/orders');
+  await page.getByRole('button', { name: /Details/ }).click();
+  await expect(page.getByText('Tracking: AWB-SIGNED-1')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Track shipment →' })).toHaveAttribute('href', 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB-SIGNED-1');
 });
 
 test('guest can securely request a return from local order history', async ({ page }) => {

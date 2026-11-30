@@ -25,7 +25,7 @@ interface TrackedOrder {
   advance_amount: number;
   cod_amount: number;
   created_at: string;
-  tracking?: { awb?: string; courier_name?: string; events?: { status: string; description?: string; timestamp?: string }[] };
+  tracking?: { awb?: string; courier_name?: string; tracking_url?: string; events?: { status: string; description?: string; timestamp?: string }[] };
 }
 
 const STATUS_STEPS = [
@@ -328,6 +328,11 @@ export default function TrackOrderPage() {
               <div className="bg-gray-50 rounded-xl p-4 text-sm space-y-1">
                 {order.tracking.courier_name && <p className="text-gray-600">Courier: <span className="font-medium">{order.tracking.courier_name}</span></p>}
                 <p className="text-gray-600">AWB: <span className="font-mono font-medium">{order.tracking.awb}</span></p>
+                {order.tracking.tracking_url && (
+                  <a href={order.tracking.tracking_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 pt-1 font-semibold text-primary-600 hover:underline">
+                    Track shipment →
+                  </a>
+                )}
                 {order.tracking.events && order.tracking.events.length > 0 && (
                   <div className="pt-2 mt-2 border-t border-gray-200 space-y-2">
                     {order.tracking.events.map((event, index) => (
