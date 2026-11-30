@@ -54,19 +54,21 @@ function AppLayout() {
   const location = useLocation();
   const isLoginPage = location.pathname === '/login';
   const [maintenance, setMaintenance] = useState<boolean | null>(null);
-  const [freeShippingBannerEnabled, setFreeShippingBannerEnabled] = useState(false);
+  const [shippingPricingBannerEnabled, setShippingPricingBannerEnabled] = useState(false);
   const [flagsUnavailable, setFlagsUnavailable] = useState(false);
 
   useEffect(() => {
     const refresh = () => api.getFeatureFlags()
       .then((response) => {
         setMaintenance(response.data.flags?.website_maintenance === true);
-        setFreeShippingBannerEnabled(response.data.flags?.free_shipping_banner_enabled === true);
+        // Keep the existing feature-flag key for a backwards-compatible rollout;
+        // it now controls truthful shipping-pricing promotion rather than free shipping.
+        setShippingPricingBannerEnabled(response.data.flags?.free_shipping_banner_enabled === true);
         setFlagsUnavailable(false);
       })
       .catch(() => {
         setMaintenance(null);
-        setFreeShippingBannerEnabled(false);
+        setShippingPricingBannerEnabled(false);
         setFlagsUnavailable(true);
       });
     refresh();
@@ -99,7 +101,7 @@ function AppLayout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
-      {!isLoginPage && freeShippingBannerEnabled && <AnnouncementBar />}
+      {!isLoginPage && shippingPricingBannerEnabled && <AnnouncementBar />}
       <Header />
       <ScrollToTop />
       <AnalyticsPageTracker />
@@ -107,10 +109,10 @@ function AppLayout() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/products" element={<ProductsPage />} />
-          <Route path="/products/:id" element={<ProductDetailPage showFreeShipping={freeShippingBannerEnabled} />} />
+          <Route path="/products/:id" element={<ProductDetailPage showShippingPricing={shippingPricingBannerEnabled} />} />
           {/* Short shareable product link for reels/comments — backend resolves slug or id */}
-          <Route path="/p/:id" element={<ProductDetailPage showFreeShipping={freeShippingBannerEnabled} />} />
-          <Route path="/cart" element={<CartPage showFreeShipping={freeShippingBannerEnabled} />} />
+          <Route path="/p/:id" element={<ProductDetailPage showShippingPricing={shippingPricingBannerEnabled} />} />
+          <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:id" element={<OrderDetailPage />} />
@@ -126,7 +128,7 @@ function AppLayout() {
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
-      {!isLoginPage && <Footer showFreeShipping={freeShippingBannerEnabled} />}
+      {!isLoginPage && <Footer showShippingPricing={shippingPricingBannerEnabled} />}
       <MobileBottomNav />
     </div>
   );

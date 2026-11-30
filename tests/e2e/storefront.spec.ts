@@ -202,7 +202,7 @@ test('catalog renders twelve products per page on desktop and mobile', async ({ 
   expect(requestedLimit).toBe('12');
 });
 
-test('free shipping flag controls every promotional message', async ({ page }) => {
+test('shipping pricing flag controls promotional rate messages', async ({ page }) => {
   let enabled = false;
   await page.route('**/api/v1/feature-flags', (route) => route.fulfill({
     status: 200,
@@ -211,22 +211,49 @@ test('free shipping flag controls every promotional message', async ({ page }) =
   }));
 
   await page.goto('/');
-  await expect(page.getByText('Free shipping on orders of ₹999 or more')).toHaveCount(0);
-  await expect(page.locator('footer').getByText('Free shipping', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Shipping: ₹89 up to ₹999 · 10% above ₹999')).toHaveCount(0);
+  await expect(page.locator('footer').getByText('Clear shipping rates', { exact: true })).toHaveCount(0);
 
   await page.goto('/p/copper-wire-roll');
-  await expect(page.getByText('Free Delivery', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Add to cart' }).first().click();
-  await page.goto('/cart');
-  await expect(page.getByText(/more for free shipping/)).toHaveCount(0);
+  await expect(page.getByText('Clear shipping', { exact: true })).toHaveCount(0);
 
   enabled = true;
   await page.reload();
-  await expect(page.getByText('Free shipping on orders of ₹999 or more')).toBeVisible();
-  await expect(page.locator('footer').getByText('Free shipping', { exact: true })).toBeVisible();
-  await expect(page.getByText(/more for free shipping/)).toBeVisible();
-  await page.goto('/p/led-work-light');
-  await expect(page.getByText('Free Delivery', { exact: true })).toBeVisible();
+  await expect(page.getByText('Shipping: ₹89 up to ₹999 · 10% above ₹999')).toBeVisible();
+  await expect(page.locator('footer').getByText('Clear shipping rates', { exact: true })).toBeVisible();
+  await expect(page.getByText('Clear shipping', { exact: true })).toBeVisible();
+});
+
+test('shipping charges and minimum online payment follow the new rules', async ({ page }) => {
+  const cheapProduct = { ...product, id: 'cheap-product', slug: 'cheap-product', name: 'Low-cost Part', price: 10000, compare_at_price: 0, stock: 10, sku: 'CHEAP-1' };
+  await page.addInitScript((item) => localStorage.setItem('guest_cart', JSON.stringify([item])), {
+    product_id: cheapProduct.id, name: cheapProduct.name, price: cheapProduct.price, quantity: 1, stock: 10, advance_percent: 20,
+  });
+  await page.route('**/api/v1/products/cheap-product', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cheapProduct) }));
+
+  await page.goto('/cart');
+  await expect(page.getByText('₹89', { exact: true })).toBeVisible();
+  await expect(page.getByText('₹189', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
+  await page.getByLabel('Full Name *').fill('A Customer');
+  await page.getByLabel('Address Line 1 *').fill('10 Market Road');
+  await page.getByLabel('City *').fill('Faridabad');
+  await page.getByLabel('State *').fill('Haryana');
+  await page.getByLabel('Pincode *').fill('121003');
+  await page.getByLabel('Phone *').fill('9999999999');
+  await page.getByRole('button', { name: /Continue to Review/ }).click();
+  await expect(page.getByText('Pay ₹89 now + ₹100 on delivery')).toBeVisible();
+});
+
+test('orders above ₹999 charge ten percent shipping', async ({ page }) => {
+  const highProduct = { ...product, id: 'high-product', slug: 'high-product', name: 'High-value Part', price: 120000, compare_at_price: 0, stock: 10, sku: 'HIGH-1' };
+  await page.addInitScript((item) => localStorage.setItem('guest_cart', JSON.stringify([item])), {
+    product_id: highProduct.id, name: highProduct.name, price: highProduct.price, quantity: 1, stock: 10, advance_percent: 20,
+  });
+  await page.route('**/api/v1/products/high-product', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(highProduct) }));
+  await page.goto('/cart');
+  await expect(page.getByText('₹120', { exact: true })).toBeVisible();
+  await expect(page.getByText('₹1,320', { exact: true })).toBeVisible();
 });
 
 test('product detail omits customer reviews and still shows gallery and delivery', async ({ page }) => {
@@ -286,7 +313,7 @@ test('guest can complete the guarded checkout journey', async ({ page }) => {
   await page.getByRole('button', { name: /Continue to Review/ }).click();
   await expect(page.getByText('Payment Method')).toBeVisible();
   await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
-  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
+  await page.getByRole('button', { name: /Pay ₹1,428.90/ }).click();
   await expect(page.getByRole('heading', { name: 'Order Placed Successfully!' })).toBeVisible();
   await expect(page.getByText('ORD-10001', { exact: true })).toBeVisible();
   await expect.poll(() => mockVerificationCalls).toBe(1);
@@ -520,7 +547,7 @@ test('purchase event fires after a successful checkout', async ({ page }) => {
   await page.getByLabel('Phone *').fill('9999999999');
   await page.getByRole('button', { name: /Continue to Review/ }).click();
   await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
-  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
+  await page.getByRole('button', { name: /Pay ₹1,428.90/ }).click();
   await expect(page.getByRole('heading', { name: 'Order Placed Successfully!' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('purchase_tracked_order-guest-1'))).toBe('1');
 });
@@ -549,7 +576,7 @@ test('coupon applied in the cart carries into checkout', async ({ page }) => {
   // Coupon is already applied on the review step, and the discount line is shown.
   await expect(page.getByText('SAVE100').first()).toBeVisible();
   await expect(page.getByText('Discount (SAVE100)')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Pay ₹1,199/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Pay ₹1,318.90/ })).toBeVisible();
   expect(validations.length).toBeGreaterThanOrEqual(2);
 });
 
@@ -669,12 +696,12 @@ test('payment setup failure releases the placed order and allows retry', async (
   await page.getByLabel('Phone *').fill('9999999999');
   await page.getByRole('button', { name: /Continue to Review/ }).click();
   await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
-  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
+  await page.getByRole('button', { name: /Pay ₹1,428.90/ }).click();
   await expect(page.getByText('Payments are temporarily unavailable. Please try again shortly.')).toBeVisible();
   await expect.poll(() => abandons).toBe(1);
   // Cart is intact and the customer can retry; the retry uses a fresh key.
-  await expect(page.getByRole('button', { name: /Pay ₹1,299/ })).toBeVisible();
-  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
+  await expect(page.getByRole('button', { name: /Pay ₹1,428.90/ })).toBeVisible();
+  await page.getByRole('button', { name: /Pay ₹1,428.90/ }).click();
   await expect.poll(() => orderCreates).toBe(2);
   expect(idempotencyKeys[0]).not.toBe(idempotencyKeys[1]);
   await expect.poll(() => abandons).toBe(2);

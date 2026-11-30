@@ -7,7 +7,8 @@ import * as api from '../services/api';
 import toast from '../lib/toast';
 import StripePaymentForm from '../components/checkout/StripePaymentForm';
 import { trackBeginCheckout, trackPurchase } from '../lib/analytics';
-import { STORE_NAME, getShippingCost, FREE_SHIPPING_THRESHOLD, MAX_SAVED_ADDRESSES } from '../config/constants';
+import { STORE_NAME, getAdvanceAmount, getShippingCost, MAX_SAVED_ADDRESSES } from '../config/constants';
+import { formatPaise } from '../utils/money';
 import { retryRazorpayPayment } from '../lib/razorpay';
 import { saveGuestOrder } from '../utils/guestOrders';
 
@@ -166,12 +167,12 @@ export default function CheckoutPage() {
     }
   }, [isAuth]);
 
-  // P0-4: centralized shipping threshold
-  const shippingCost = getShippingCost(activeTotal);
-  const total = activeTotal + shippingCost - couponDiscount;
+  const merchandiseValue = Math.max(activeTotal - couponDiscount, 0);
+  const shippingCost = getShippingCost(merchandiseValue);
+  const total = merchandiseValue + shippingCost;
   const advancePercent = activeCart.length ? Math.max(...activeCart.map((i: any) => i.advance_percent ?? 20)) : 20;
   const advanceAmount = paymentPlan === 'partial'
-    ? Math.min(Math.ceil((total * advancePercent) / 100 / 100) * 100, total)
+    ? getAdvanceAmount(total, shippingCost, advancePercent)
     : total;
   const codAmount = total - advanceAmount;
 
@@ -559,8 +560,8 @@ export default function CheckoutPage() {
           {paymentPlan === 'partial' && successData && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-left mx-auto max-w-xs mb-4 mt-4">
               <p className="font-medium text-amber-800 mb-1">Payment Breakdown</p>
-              <p className="text-amber-700">Paid now: ₹{((successData.advance_amount || advanceAmount) / 100).toLocaleString('en-IN')}</p>
-              <p className="text-amber-700">Due on delivery: ₹{((successData.cod_amount || codAmount) / 100).toLocaleString('en-IN')}</p>
+              <p className="text-amber-700">Paid now: ₹{formatPaise(successData.advance_amount || advanceAmount)}</p>
+              <p className="text-amber-700">Due on delivery: ₹{formatPaise(successData.cod_amount || codAmount)}</p>
             </div>
           )}
           <p className="text-sm text-gray-400 mb-4">You'll receive an SMS update on {addr.phone}</p>
@@ -809,14 +810,14 @@ export default function CheckoutPage() {
                         <label className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${paymentPlan === 'partial' ? 'border-primary-300 bg-primary-50 ring-1 ring-primary-100' : 'border-gray-200 hover:border-gray-300'}`}>
                           <input type="radio" name="plan" checked={paymentPlan === 'partial'} onChange={() => setPaymentPlan('partial')} className="accent-primary-600" />
                           <div className="flex-1">
-                            <p className="text-sm font-medium text-gray-900">Pay ₹{(advanceAmount / 100).toLocaleString('en-IN')} now + ₹{(codAmount / 100).toLocaleString('en-IN')} on delivery</p>
+                            <p className="text-sm font-medium text-gray-900">Pay ₹{formatPaise(advanceAmount)} now + ₹{formatPaise(codAmount)} on delivery</p>
                             <p className="text-xs text-gray-500">Pay {advancePercent}% advance, rest via Cash on Delivery</p>
                           </div>
                         </label>
                         <label className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${paymentPlan === 'full' ? 'border-primary-300 bg-primary-50 ring-1 ring-primary-100' : 'border-gray-200 hover:border-gray-300'}`}>
                           <input type="radio" name="plan" checked={paymentPlan === 'full'} onChange={() => setPaymentPlan('full')} className="accent-primary-600" />
                           <div className="flex-1">
-                            <p className="text-sm font-medium text-gray-900">Pay in full online — ₹{(total / 100).toLocaleString('en-IN')}</p>
+                            <p className="text-sm font-medium text-gray-900">Pay in full online — ₹{formatPaise(total)}</p>
                             <p className="text-xs text-gray-500">Complete payment now via UPI / Card / Netbanking</p>
                           </div>
                         </label>
@@ -829,7 +830,7 @@ export default function CheckoutPage() {
                       {loading ? (
                         <><Loader2 className="w-5 h-5 animate-spin" /> Creating order & opening payment...</>
                       ) : (
-                        <><CreditCard className="w-5 h-5" /> Pay ₹{((paymentPlan === 'partial' ? advanceAmount : total) / 100).toLocaleString('en-IN')}{paymentPlan === 'partial' ? ' (Advance)' : ''}</>
+                        <><CreditCard className="w-5 h-5" /> Pay ₹{formatPaise(paymentPlan === 'partial' ? advanceAmount : total)}{paymentPlan === 'partial' ? ' (Advance)' : ''}</>
                       )}
                     </button>
                   </>
@@ -904,15 +905,13 @@ export default function CheckoutPage() {
                 )}
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Shipping</span>
-                  <span className={`font-medium ${shippingCost === 0 ? 'text-green-600' : ''}`}>
-                    {shippingCost === 0 ? 'FREE' : `₹${(shippingCost / 100).toLocaleString('en-IN')}`}
-                  </span>
+                  <span className="font-medium">₹{formatPaise(shippingCost)}</span>
                 </div>
               </div>
               <div className="border-t border-gray-200 pt-3">
                 <div className="flex justify-between text-lg font-bold">
                   <span>Total</span>
-                  <span className="text-primary-600">₹{(total / 100).toLocaleString('en-IN')}</span>
+                  <span className="text-primary-600">₹{formatPaise(total)}</span>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2 pt-2">

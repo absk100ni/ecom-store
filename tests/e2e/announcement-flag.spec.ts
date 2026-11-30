@@ -5,7 +5,7 @@ async function mockCatalog(page: Page) {
   await page.route('**/api/v1/products**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ products: [], total: 0, page: 1, total_pages: 0 }) }));
 }
 
-test('free shipping announcement follows its public feature flag', async ({ page }) => {
+test('shipping pricing announcement follows its public feature flag', async ({ page }) => {
   let enabled = true;
   await mockCatalog(page);
   await page.route('**/api/v1/feature-flags', (route) => route.fulfill({
@@ -15,11 +15,11 @@ test('free shipping announcement follows its public feature flag', async ({ page
   }));
 
   await page.goto('/');
-  await expect(page.getByText('Free shipping on orders of ₹999 or more')).toBeVisible();
+  await expect(page.getByText('Shipping: ₹89 up to ₹999 · 10% above ₹999')).toBeVisible();
 
   enabled = false;
   await page.reload();
-  await expect(page.getByText('Free shipping on orders of ₹999 or more')).toHaveCount(0);
+  await expect(page.getByText('Shipping: ₹89 up to ₹999 · 10% above ₹999')).toHaveCount(0);
   // The store itself remains available; only the announcement is hidden.
   await expect(page.getByRole('heading', { name: 'Parts and equipment for the work that matters.' })).toBeVisible();
 });

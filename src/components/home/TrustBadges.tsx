@@ -1,9 +1,9 @@
 import { Truck, Shield, CreditCard, Headphones, Award, RefreshCw } from 'lucide-react';
 
-const freeShippingBadge = {
+const shippingPricingBadge = {
   icon: Truck,
-  title: 'Free Delivery',
-  description: 'Free shipping on orders above ₹999',
+  title: 'Clear Shipping Rates',
+  description: '₹89 up to ₹999; 10% above ₹999',
   color: 'text-blue-600',
   bg: 'bg-blue-50',
 };
@@ -46,8 +46,8 @@ const badges = [
   },
 ];
 
-export default function TrustBadges({ showFreeShipping = false }: { showFreeShipping?: boolean }) {
-  const visibleBadges = showFreeShipping ? [freeShippingBadge, ...badges] : badges;
+export default function TrustBadges({ showShippingPricing = false }: { showShippingPricing?: boolean }) {
+  const visibleBadges = showShippingPricing ? [shippingPricingBadge, ...badges] : badges;
   return (
     <section className="max-w-7xl mx-auto px-4 py-10">
       <div className="text-center mb-8">
