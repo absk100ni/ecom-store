@@ -221,7 +221,7 @@ export default function OrdersPage() {
                             onClick={(event) => event.stopPropagation()}
                             className="ml-auto text-sm font-semibold hover:underline"
                           >
-                            Track shipment →
+                            View Shipmozo tracking →
                           </a>
                         )}
                       </div>

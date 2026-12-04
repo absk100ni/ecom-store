@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Package, Truck, CheckCircle, Clock, ChevronRight, Home, MapPin, CreditCard, AlertCircle, FileText, RotateCcw, Loader2 } from 'lucide-react';
+import { Search, Package, Truck, Clock, ChevronRight, Home, MapPin, CreditCard, AlertCircle, FileText, RotateCcw, Loader2 } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import * as api from '../services/api';
 import toast from '../lib/toast';
@@ -25,28 +25,19 @@ interface TrackedOrder {
   advance_amount: number;
   cod_amount: number;
   created_at: string;
-  tracking?: { awb?: string; courier_name?: string; tracking_url?: string; status?: string; provider_status?: string; expected_delivery_date?: string; last_updated?: string; events?: { status: string; description?: string; timestamp?: string }[] };
+  tracking?: { awb?: string; courier_name?: string; tracking_url?: string; customer_status?: 'order_placed' | 'out_for_delivery' | 'delivered'; expected_delivery_date?: string; last_updated?: string };
 }
 
 const STATUS_STEPS = [
-  { key: 'placed', label: 'Order Placed', icon: Package },
-  { key: 'confirmed', label: 'Confirmed', icon: CheckCircle },
-  { key: 'courier_assigned', label: 'Courier Assigned', icon: Truck },
-  { key: 'shipped', label: 'Shipped', icon: Truck },
+  { key: 'order_placed', label: 'Order Placed', icon: Package },
+  { key: 'out_for_delivery', label: 'Out for Delivery', icon: Truck },
   { key: 'delivered', label: 'Delivered', icon: MapPin },
 ];
 
-function normalizedStatus(value?: string): string {
-  return (value || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
-}
-
 function getStatusIndex(order: TrackedOrder): number {
-  const statuses = [order.tracking?.status, order.tracking?.provider_status, order.status].map(normalizedStatus);
-  if (statuses.some((value) => value.includes('delivery_failed') || value.includes('rto') || value.includes('cancel'))) return -1;
-  if (statuses.some((value) => value.includes('deliver') && !value.includes('failed') && !value.includes('rto'))) return 4;
-  if (statuses.some((value) => value.includes('ship') || value.includes('picked') || value.includes('transit') || value.includes('out_for_delivery'))) return 3;
-  if (order.tracking?.awb || statuses.some((value) => value.includes('booked') || value.includes('assigned') || value.includes('pickup_pending'))) return 2;
-  if (statuses.some((value) => value.includes('confirm') || value.includes('processing'))) return 1;
+  const customerStatus = order.tracking?.customer_status;
+  if (customerStatus === 'delivered' || order.status === 'delivered') return 2;
+  if (customerStatus === 'out_for_delivery' || order.status === 'out_for_delivery') return 1;
   return 0;
 }
 
@@ -302,7 +293,7 @@ export default function TrackOrderPage() {
             </div>
             <div className="flex items-center justify-between mb-8">
               {STATUS_STEPS.map((s, i) => (
-                <div key={s.key} className="flex-1 flex items-center">
+                <div key={s.key} data-testid={`guest-tracking-step-${s.key}`} className="flex-1 flex items-center">
                   <div className="flex flex-col items-center text-center flex-1">
                     <div className={`w-10 h-10 rounded-full flex items-center justify-center mb-2 transition-all ${
                       i <= statusIdx ? 'bg-green-500 text-white' : 'bg-gray-200 text-gray-400'
@@ -320,38 +311,23 @@ export default function TrackOrderPage() {
               ))}
             </div>
 
-            {/* Tracking details */}
-            {order.tracking?.awb && (
-              <div className="bg-gray-50 rounded-xl p-4 text-sm space-y-1">
-                {order.tracking.courier_name && <p className="text-gray-600">Courier: <span className="font-medium">{order.tracking.courier_name}</span></p>}
-                <p className="text-gray-600">AWB: <span className="font-mono font-medium">{order.tracking.awb}</span></p>
-                {order.tracking.provider_status && <p className="text-gray-600">Current status: <span className="font-medium text-gray-800">{order.tracking.provider_status}</span></p>}
-                {order.tracking.expected_delivery_date && <p className="text-gray-600">Expected delivery: {order.tracking.expected_delivery_date}</p>}
-                {order.tracking.last_updated && usableTrackingTimestamp(order.tracking.last_updated) && <p className="text-xs text-gray-400">Last checked {new Date(order.tracking.last_updated).toLocaleString('en-IN')}</p>}
-                {order.tracking.tracking_url && (
-                  <a href={order.tracking.tracking_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 pt-1 font-semibold text-primary-600 hover:underline">
-                    Track shipment →
-                  </a>
-                )}
-                <p className="pt-1 text-xs text-gray-400">Shipmozo status is checked about once per hour. Courier scans can take up to an hour to appear here; use the tracking link for the latest available status.</p>
-                {order.tracking.events && order.tracking.events.length > 0 ? (
-                  <div className="pt-3 mt-2 border-t border-gray-200 space-y-3">
-                    {[...order.tracking.events].reverse().slice(0, 5).map((event, index) => (
-                      <div key={`${event.status}-${event.timestamp || index}`} className="flex gap-3">
-                        <span className="mt-1.5 h-2 w-2 rounded-full bg-primary-500 shrink-0" />
-                        <div>
-                          <p className="font-medium text-gray-700">{event.description || event.status}</p>
-                          {event.status && event.description && event.status !== event.description && <p className="text-xs text-gray-500">{event.status}</p>}
-                          {usableTrackingTimestamp(event.timestamp) && <p className="text-xs text-gray-400">{new Date(event.timestamp!).toLocaleString('en-IN')}</p>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="pt-2 text-xs text-gray-500">AWB assigned. Courier scan activity will appear after pickup.</p>
-                )}
+            {/* Simplified tracking details */}
+            <div className="bg-gray-50 rounded-xl p-4 text-sm space-y-1">
+              {order.tracking?.courier_name && <p className="text-gray-600">Courier: <span className="font-medium">{order.tracking.courier_name}</span></p>}
+              {order.tracking?.awb && <p className="text-gray-600">AWB: <span className="font-mono font-medium">{order.tracking.awb}</span></p>}
+              {order.tracking?.expected_delivery_date && <p className="text-gray-600">Expected delivery: {order.tracking.expected_delivery_date}</p>}
+              {order.tracking?.last_updated && usableTrackingTimestamp(order.tracking.last_updated) && <p className="text-xs text-gray-400">Status checked {new Date(order.tracking.last_updated).toLocaleString('en-IN')}</p>}
+              <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs text-blue-900">
+                This is a simplified order status. For the latest scan details, route updates, delays, or delivery attempts, view the detailed Shipmozo tracking page.
               </div>
-            )}
+              {order.tracking?.tracking_url ? (
+                <a href={order.tracking.tracking_url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">
+                  View detailed tracking on Shipmozo →
+                </a>
+              ) : (
+                <p className="pt-2 text-xs text-gray-500">Detailed tracking will be available after courier assignment.</p>
+              )}
+            </div>
           </div>
 
           {/* Payment Info */}
