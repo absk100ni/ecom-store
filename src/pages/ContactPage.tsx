@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { Home, ChevronRight, Mail, Phone, MapPin, User, Send } from 'lucide-react';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { BUSINESS } from '../config/business';
 import * as api from '../services/api';
 

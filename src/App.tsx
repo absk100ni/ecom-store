@@ -9,6 +9,7 @@ import Header from './components/layout/Header';
 import Footer from './components/layout/Footer';
 import MobileBottomNav from './components/layout/MobileBottomNav';
 import ErrorBoundary from './components/ui/ErrorBoundary';
+import BrandLogo from './components/ui/BrandLogo';
 
 // Pages
 import HomePage from './pages/HomePage';
@@ -53,19 +54,21 @@ function AppLayout() {
   const location = useLocation();
   const isLoginPage = location.pathname === '/login';
   const [maintenance, setMaintenance] = useState<boolean | null>(null);
-  const [freeShippingBannerEnabled, setFreeShippingBannerEnabled] = useState(false);
+  const [shippingPricingBannerEnabled, setShippingPricingBannerEnabled] = useState(false);
   const [flagsUnavailable, setFlagsUnavailable] = useState(false);
 
   useEffect(() => {
     const refresh = () => api.getFeatureFlags()
       .then((response) => {
         setMaintenance(response.data.flags?.website_maintenance === true);
-        setFreeShippingBannerEnabled(response.data.flags?.free_shipping_banner_enabled === true);
+        // Keep the existing feature-flag key for a backwards-compatible rollout;
+        // it now controls truthful shipping-pricing promotion rather than free shipping.
+        setShippingPricingBannerEnabled(response.data.flags?.free_shipping_banner_enabled === true);
         setFlagsUnavailable(false);
       })
       .catch(() => {
         setMaintenance(null);
-        setFreeShippingBannerEnabled(false);
+        setShippingPricingBannerEnabled(false);
         setFlagsUnavailable(true);
       });
     refresh();
@@ -89,16 +92,16 @@ function AppLayout() {
 
   const trackingRoute = location.pathname === '/track';
   if (!trackingRoute && (maintenance === null || flagsUnavailable)) {
-    return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><div className="max-w-lg text-center"><div className="text-amber-400 text-5xl mb-5">⚡</div><h1 className="text-2xl font-extrabold">We cannot confirm store availability</h1><p className="mt-4 text-slate-300">Please try again shortly. Existing orders can still be tracked.</p><a href="/track" className="mt-6 inline-block text-amber-300 underline">Track an order</a></div></div>;
+    return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><div className="max-w-lg text-center"><BrandLogo className="w-28 h-28 mx-auto mb-5 shadow-[0_0_35px_rgba(34,211,238,0.35)]" eager /><h1 className="text-2xl font-extrabold">We cannot confirm store availability</h1><p className="mt-4 text-slate-300">Please try again shortly. Existing orders can still be tracked.</p><a href="/track" className="mt-6 inline-block text-amber-300 underline">Track an order</a></div></div>;
   }
 
   if (!trackingRoute && maintenance === true) {
-    return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><div className="max-w-lg text-center"><div className="text-amber-400 text-5xl mb-5">⚡</div><h1 className="text-3xl font-extrabold">LucubraElec is temporarily under maintenance</h1><p className="mt-4 text-slate-300">We are making improvements. Please check again shortly.</p></div></div>;
+    return <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6"><div className="max-w-lg text-center"><BrandLogo className="w-28 h-28 mx-auto mb-5 shadow-[0_0_35px_rgba(34,211,238,0.35)]" eager /><h1 className="text-3xl font-extrabold">LucubraElec is temporarily under maintenance</h1><p className="mt-4 text-slate-300">We are making improvements. Please check again shortly.</p></div></div>;
   }
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
-      {!isLoginPage && freeShippingBannerEnabled && <AnnouncementBar />}
+      {!isLoginPage && shippingPricingBannerEnabled && <AnnouncementBar />}
       <Header />
       <ScrollToTop />
       <AnalyticsPageTracker />
@@ -106,10 +109,10 @@ function AppLayout() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/products" element={<ProductsPage />} />
-          <Route path="/products/:id" element={<ProductDetailPage showFreeShipping={freeShippingBannerEnabled} />} />
+          <Route path="/products/:id" element={<ProductDetailPage showShippingPricing={shippingPricingBannerEnabled} />} />
           {/* Short shareable product link for reels/comments — backend resolves slug or id */}
-          <Route path="/p/:id" element={<ProductDetailPage showFreeShipping={freeShippingBannerEnabled} />} />
-          <Route path="/cart" element={<CartPage showFreeShipping={freeShippingBannerEnabled} />} />
+          <Route path="/p/:id" element={<ProductDetailPage showShippingPricing={shippingPricingBannerEnabled} />} />
+          <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:id" element={<OrderDetailPage />} />
@@ -125,7 +128,7 @@ function AppLayout() {
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
-      {!isLoginPage && <Footer showFreeShipping={freeShippingBannerEnabled} />}
+      {!isLoginPage && <Footer showShippingPricing={shippingPricingBannerEnabled} />}
       <MobileBottomNav />
     </div>
   );

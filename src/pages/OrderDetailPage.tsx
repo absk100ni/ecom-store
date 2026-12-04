@@ -1,22 +1,43 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
-import { Package, Home, ChevronRight, MapPin, CreditCard, Truck, CheckCircle, Clock, Circle, FileText, RotateCcw, X, XCircle, Loader2, AlertTriangle } from 'lucide-react';
+import { Package, Home, ChevronRight, MapPin, CreditCard, Truck, CheckCircle, Clock, Circle, FileText, RotateCcw, X, Loader2, AlertTriangle } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { openDocumentWindow, showDocument, closeDocumentWindow, documentErrorMessage } from '../utils/openDocument';
 import { BUSINESS } from '../config/business';
 import { STORE_NAME } from '../config/constants';
 import { retryRazorpayPayment } from '../lib/razorpay';
 import { orderStatusLabel, CLOSED_STATUSES, paymentIsPending, onlinePaymentLabel } from '../utils/orderStatus';
 
-const TIMELINE_STEPS = ['placed', 'confirmed', 'shipped', 'out_for_delivery', 'delivered'];
+const TIMELINE_STEPS = ['placed', 'confirmed', 'courier_assigned', 'shipped', 'out_for_delivery', 'delivered'];
 const STEP_LABELS: Record<string, string> = {
-  placed: 'Order Placed', confirmed: 'Confirmed', shipped: 'Shipped',
+  placed: 'Order Placed', confirmed: 'Confirmed', courier_assigned: 'Courier Assigned', shipped: 'Shipped',
   out_for_delivery: 'Out for Delivery', delivered: 'Delivered',
   delivery_failed: 'Delivery needs attention', rto_in_transit: 'Returning to sender', rto_delivered: 'Returned to sender',
 };
+
+function normalizedStatus(value?: string): string {
+  return (value || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+}
+
+function trackingStepIndex(orderStatus: string, tracking: any): number {
+  const statuses = [tracking?.status, tracking?.provider_status, orderStatus].map(normalizedStatus);
+  if (statuses.some((value) => value.includes('delivery_failed') || value.includes('rto') || value.includes('cancel'))) return -1;
+  if (statuses.some((value) => value.includes('deliver') && !value.includes('out_for') && !value.includes('failed') && !value.includes('rto'))) return 5;
+  if (statuses.some((value) => value.includes('out_for_delivery') || value === 'ofd')) return 4;
+  if (statuses.some((value) => value.includes('ship') || value.includes('picked') || value.includes('transit'))) return 3;
+  if (tracking?.awb || statuses.some((value) => value.includes('booked') || value.includes('assigned') || value.includes('pickup_pending'))) return 2;
+  if (statuses.some((value) => value.includes('confirm') || value.includes('processing'))) return 1;
+  return 0;
+}
+
+function usableTrackingTimestamp(value?: string): boolean {
+  if (!value) return false;
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && date.getUTCFullYear() > 2000;
+}
 
 export default function OrderDetailPage() {
   const { id } = useParams();
@@ -30,7 +51,6 @@ export default function OrderDetailPage() {
   const [returnForm, setReturnForm] = useState<{ type: 'return' | 'replacement'; items: { product_id: string; variant_id?: string; qty: number }[]; reason: string }>({ type: 'return', items: [], reason: '' });
   const [submittingReturn, setSubmittingReturn] = useState(false);
   const [payingOrder, setPayingOrder] = useState(false);
-  const [cancellingOrder, setCancellingOrder] = useState(false);
 
   useEffect(() => {
     if (isAuth && id) {
@@ -75,7 +95,7 @@ export default function OrderDetailPage() {
 
   const orderNum = order.order_number || order.OrderNumber || order.id;
   const status = (order.status || 'placed').toLowerCase();
-  const currentStepIndex = TIMELINE_STEPS.indexOf(status);
+  const currentStepIndex = trackingStepIndex(status, tracking);
   const items = order.items || order.line_items || [];
   const addr = order.shipping_address || {};
   const advanceAmount = order.advance_amount || 0;
@@ -115,20 +135,6 @@ export default function OrderDetailPage() {
       setPayingOrder(false);
     }
   };
-  const handleCancelOrder = async () => {
-    if (!id || !window.confirm('Cancel this order? Reserved stock will be released and any captured online payment will be sent for refund.')) return;
-    setCancellingOrder(true);
-    try {
-      await api.cancelOrder(id, 'Cancelled by customer');
-      const response = await api.getOrder(id);
-      setOrder(response.data.order || response.data);
-      toast.success('Order cancelled');
-    } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Order could not be cancelled');
-    } finally {
-      setCancellingOrder(false);
-    }
-  };
   const deliveredAt = order.delivered_at ? new Date(order.delivered_at) : null;
   const withinReturnWindow = deliveredAt
     ? (Date.now() - deliveredAt.getTime()) < BUSINESS.returnWindowDays * 24 * 60 * 60 * 1000
@@ -138,7 +144,6 @@ export default function OrderDetailPage() {
   // validates the remaining quantity per line.
   const returnOpen = returnRequest && (returnRequest.status === 'requested' || returnRequest.status === 'approved');
   const canReturn = isDelivered && withinReturnWindow && !returnOpen;
-  const canCancel = status === 'placed' || status === 'confirmed';
 
   const handleDownloadInvoice = async () => {
     const win = openDocumentWindow(); // before any await, or the browser blocks the tab
@@ -247,12 +252,6 @@ export default function OrderDetailPage() {
               {payingOrder ? <><Loader2 className="w-4 h-4 animate-spin" /> Processing...</> : <><CreditCard className="w-4 h-4" /> Complete Payment</>}
             </button>
           )}
-          {canCancel && (
-            <button onClick={handleCancelOrder} disabled={cancellingOrder} className="btn-secondary flex items-center gap-2 text-sm !text-red-700 !border-red-300 hover:!bg-red-50">
-              {cancellingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />}
-              {cancellingOrder ? 'Cancelling...' : 'Cancel order'}
-            </button>
-          )}
           {canReturn && (
             <button onClick={() => setShowReturnModal(true)} className="btn-secondary flex items-center gap-2 text-sm">
               <RotateCcw className="w-4 h-4" /> Request Return
@@ -289,7 +288,7 @@ export default function OrderDetailPage() {
               const isCompleted = i <= currentStepIndex;
               const isCurrent = i === currentStepIndex;
               return (
-                <div key={step} className="flex gap-4 pb-6 last:pb-0">
+                <div key={step} data-testid={`tracking-step-${step}`} className="flex gap-4 pb-6 last:pb-0">
                   <div className="flex flex-col items-center">
                     <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                       isCompleted ? 'bg-green-500 text-white' : 'bg-gray-200 text-gray-400'
@@ -304,11 +303,9 @@ export default function OrderDetailPage() {
                     <p className={`text-sm font-semibold ${isCompleted ? 'text-gray-900' : 'text-gray-400'}`}>
                       {STEP_LABELS[step] || step}
                     </p>
-                    {trackingEvents.find((e: any) => e.status?.toLowerCase() === step) && (
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {trackingEvents.find((e: any) => e.status?.toLowerCase() === step)?.description}
-                        {' · '}
-                        {new Date(trackingEvents.find((e: any) => e.status?.toLowerCase() === step)?.timestamp).toLocaleDateString('en-IN')}
+                    {isCurrent && tracking?.provider_status && (
+                      <p className="text-xs text-gray-500 mt-0.5 capitalize">
+                        Shipmozo: {tracking.provider_status}
                       </p>
                     )}
                   </div>
@@ -321,12 +318,40 @@ export default function OrderDetailPage() {
             <div className="mt-4 pt-4 border-t border-gray-100 text-sm text-gray-600">
               <p>AWB: <span className="font-mono font-medium">{tracking.awb}</span></p>
               {tracking.courier && <p>Courier: {tracking.courier}</p>}
+              {tracking.provider_status && <p>Current status: <span className="font-medium text-gray-800">{tracking.provider_status}</span></p>}
+              {tracking.expected_delivery_date && <p>Expected delivery: {tracking.expected_delivery_date}</p>}
+              {tracking.last_updated && usableTrackingTimestamp(tracking.last_updated) && (
+                <p className="text-xs text-gray-400 mt-1">Last checked {new Date(tracking.last_updated).toLocaleString('en-IN')}</p>
+              )}
               {tracking.tracking_url && (
-                <a href={tracking.tracking_url} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:underline text-sm mt-1 inline-block">
+                <a href={tracking.tracking_url} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:underline text-sm mt-2 inline-block font-semibold">
                   Track on courier website →
                 </a>
               )}
+              <p className="text-xs text-gray-400 mt-2">Shipmozo status is checked about once per hour. Courier scans can take up to an hour to appear here; use the courier link for the latest available status.</p>
             </div>
+          )}
+
+          {trackingEvents.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-gray-100">
+              <h3 className="text-sm font-semibold text-gray-900 mb-3">Latest tracking activity</h3>
+              <div className="space-y-3">
+                {[...trackingEvents].reverse().slice(0, 5).map((event: any, index: number) => (
+                  <div key={`${event.status}-${event.timestamp || index}`} className="flex gap-3 text-sm">
+                    <span className="mt-1.5 h-2 w-2 rounded-full bg-primary-500 shrink-0" />
+                    <div>
+                      <p className="font-medium text-gray-800">{event.description || event.status}</p>
+                      {event.status && event.description && event.status !== event.description && <p className="text-xs text-gray-500">{event.status}</p>}
+                      {usableTrackingTimestamp(event.timestamp) && <p className="text-xs text-gray-400">{new Date(event.timestamp).toLocaleString('en-IN')}</p>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tracking?.awb && trackingEvents.length === 0 && (
+            <p className="mt-4 pt-4 border-t border-gray-100 text-xs text-gray-500">AWB assigned. Courier scan activity will appear after pickup.</p>
           )}
         </div>
 

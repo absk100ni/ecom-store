@@ -4,7 +4,7 @@ import { Package, ChevronRight, Home, Calendar, MapPin, CreditCard, Truck, Eye, 
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { STORE_NAME } from '../config/constants';
 import { retryRazorpayPayment } from '../lib/razorpay';
 import { orderStatusLabel, paymentIsPending } from '../utils/orderStatus';
@@ -210,9 +210,20 @@ export default function OrdersPage() {
 
                     {/* Tracking */}
                     {order.tracking_id && (
-                      <div className="flex items-center gap-2 bg-primary-50 text-primary-700 rounded-xl px-4 py-2.5 mb-3">
+                      <div className="flex flex-wrap items-center gap-2 bg-primary-50 text-primary-700 rounded-xl px-4 py-2.5 mb-3">
                         <Truck className="w-4 h-4" />
                         <span className="text-sm font-medium">Tracking: {order.tracking_id}</span>
+                        {order.tracking_url && (
+                          <a
+                            href={order.tracking_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(event) => event.stopPropagation()}
+                            className="ml-auto text-sm font-semibold hover:underline"
+                          >
+                            Track shipment →
+                          </a>
+                        )}
                       </div>
                     )}
 

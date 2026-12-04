@@ -4,7 +4,7 @@ import { User, Phone, Mail, MapPin, Plus, Pencil, Trash2, Check, Home, ChevronRi
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import AddressForm from '../components/checkout/AddressForm';
 import { MAX_SAVED_ADDRESSES } from '../config/constants';
 

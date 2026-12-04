@@ -1,7 +1,7 @@
 // Shared Razorpay checkout flow — used by checkout page and order retry.
 import * as api from '../services/api';
 import { STORE_NAME } from '../config/constants';
-import toast from 'react-hot-toast';
+import toast from './toast';
 
 declare global {
   interface Window { Razorpay: any; }
@@ -53,6 +53,7 @@ export function openRazorpayModal(opts: OpenRazorpayOpts) {
     amount: payData.amount,
     currency: payData.currency || 'INR',
     name: STORE_NAME,
+    image: `${window.location.origin}/lucubra-logo.png`,
     description: `Order #${orderNumber}`,
     order_id: payData.razorpay_order_id,
     prefill: { name: prefillName || '', contact: prefillPhone || '' },

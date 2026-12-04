@@ -96,7 +96,7 @@ async function mockStoreApi(page: Page) {
     if (path === '/guest/payment/create' && method === 'POST') return json({ gateway: 'mock', order_id: 'order-guest-1', amount: 27000 });
     if (path === '/guest/payment/verify' && method === 'POST') return json({ message: 'Payment verified', order_number: 'ORD-10001' });
     if (path === '/guest/orders/track' && method === 'GET') {
-      return json({ order_number: 'ORD-10001', status: 'shipped', payment_status: 'paid', total: 134800, advance_amount: 27000, cod_amount: 107800, created_at: '2026-11-14T10:00:00Z', items: [{ name: product.name, quantity: 1, price: product.price, image: product.thumbnail }], tracking: { awb: 'AWB123', courier_name: 'Test Courier', events: [{ status: 'shipped', description: 'Left the warehouse', timestamp: '2026-11-14T12:00:00Z' }] } });
+      return json({ order_number: 'ORD-10001', status: 'processing', payment_status: 'paid', total: 134800, advance_amount: 27000, cod_amount: 107800, created_at: '2026-11-14T10:00:00Z', items: [{ name: product.name, quantity: 1, price: product.price, image: product.thumbnail }], tracking: { awb: 'AWB123', courier_name: 'Test Courier', tracking_url: 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB123', status: 'booked', provider_status: 'Pickup Pending', last_updated: '2026-11-14T12:00:00Z', events: [{ status: 'Pickup Pending', description: 'Pickup Pending', timestamp: '2026-11-14T12:00:00Z' }] } });
     }
     if (path === '/contact' && method === 'POST') return json({ message: 'Message received' }, 201);
     if (path === '/orders/order-delivered' && method === 'GET') return json({ id: 'order-delivered', order_number: 'ORD-30001', status: 'delivered', payment_status: 'paid', payment_plan: 'full', total: product.price, delivered_at: new Date().toISOString(), items: [{ product_id: product.id, name: product.name, quantity: 2, price: product.price }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' } });
@@ -108,7 +108,7 @@ async function mockStoreApi(page: Page) {
     if (path === '/orders/order-pending/return' && method === 'GET') return json({ error: 'No return request found' }, 404);
     if (path === '/payment/create' && method === 'POST') return json({ gateway: 'razorpay', razorpay_key_id: 'rzp_test_key', razorpay_order_id: 'order_gateway_1', amount: product.price, currency: 'INR' });
     if (path === '/payment/verify' && method === 'POST') { pendingPaid = true; return json({ message: 'Payment verified', order_number: 'ORD-40001' }); }
-    if (path === '/orders' && method === 'GET') return json({ orders: [{ id: 'order-1', order_number: 'ORD-20001', status: orderStatus, payment_status: 'paid', payment_plan: 'full', total: product.price, advance_amount: product.price, cod_amount: 0, created_at: '2026-11-14T10:00:00Z', items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' } }] });
+    if (path === '/orders' && method === 'GET') return json({ orders: [{ id: 'order-1', order_number: 'ORD-20001', status: orderStatus, payment_status: 'paid', payment_plan: 'full', total: product.price, advance_amount: product.price, cod_amount: 0, tracking_id: 'AWB-SIGNED-1', tracking_url: 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB-SIGNED-1', created_at: '2026-11-14T10:00:00Z', items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' } }] });
     if (path === '/orders/order-1' && method === 'GET') return json({ id: 'order-1', order_number: 'ORD-20001', status: orderStatus, payment_status: 'paid', payment_plan: 'full', total: product.price, advance_amount: product.price, cod_amount: 0, created_at: '2026-11-14T10:00:00Z', items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' } });
     if (path === '/orders/order-1/tracking' && method === 'GET') return json({ events: [] });
     if (path === '/orders/order-1/return' && method === 'GET') return json({ error: 'No return request found' }, 404);
@@ -127,6 +127,9 @@ test('home uses truthful marketplace content', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Parts and equipment for the work that matters.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Shop by category' })).toBeVisible();
   await expect(page.getByText('20W LED Work Light').first()).toBeVisible();
+  await expect(page.locator('header img[src="/lucubra-logo.png"]')).toBeVisible();
+  await expect(page.locator('footer img[src="/lucubra-logo.png"]')).toBeVisible();
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.png');
   await expect(page.getByText(/Best Sellers|Deal of the Day|100% genuine/i)).toHaveCount(0);
   const footer = page.locator('footer');
   await expect(footer.getByRole('link', { name: 'Contact support' })).toHaveCount(0);
@@ -199,7 +202,7 @@ test('catalog renders twelve products per page on desktop and mobile', async ({ 
   expect(requestedLimit).toBe('12');
 });
 
-test('free shipping flag controls every promotional message', async ({ page }) => {
+test('shipping pricing flag controls promotional rate messages', async ({ page }) => {
   let enabled = false;
   await page.route('**/api/v1/feature-flags', (route) => route.fulfill({
     status: 200,
@@ -208,22 +211,55 @@ test('free shipping flag controls every promotional message', async ({ page }) =
   }));
 
   await page.goto('/');
-  await expect(page.getByText('Free shipping on orders of ₹999 or more')).toHaveCount(0);
-  await expect(page.locator('footer').getByText('Free shipping', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Shipping: ₹89 up to ₹999 · 10% above ₹999')).toHaveCount(0);
+  await expect(page.locator('footer').getByText('Clear shipping rates', { exact: true })).toHaveCount(0);
 
   await page.goto('/p/copper-wire-roll');
-  await expect(page.getByText('Free Delivery', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Add to cart' }).first().click();
-  await page.goto('/cart');
-  await expect(page.getByText(/more for free shipping/)).toHaveCount(0);
+  await expect(page.getByText('Clear shipping', { exact: true })).toHaveCount(0);
 
   enabled = true;
   await page.reload();
-  await expect(page.getByText('Free shipping on orders of ₹999 or more')).toBeVisible();
-  await expect(page.locator('footer').getByText('Free shipping', { exact: true })).toBeVisible();
-  await expect(page.getByText(/more for free shipping/)).toBeVisible();
-  await page.goto('/p/led-work-light');
-  await expect(page.getByText('Free Delivery', { exact: true })).toBeVisible();
+  await expect(page.getByText('Shipping: ₹89 up to ₹999 · 10% above ₹999')).toBeVisible();
+  await expect(page.locator('footer').getByText('Clear shipping rates', { exact: true })).toBeVisible();
+  await expect(page.getByText('Clear shipping', { exact: true })).toBeVisible();
+});
+
+test('shipping charges and minimum online payment follow the new rules', async ({ page }) => {
+  const cheapProduct = { ...product, id: 'cheap-product', slug: 'cheap-product', name: 'Low-cost Part', price: 10000, compare_at_price: 0, stock: 10, sku: 'CHEAP-1' };
+  await page.addInitScript((item) => localStorage.setItem('guest_cart', JSON.stringify([item])), {
+    product_id: cheapProduct.id, name: cheapProduct.name, price: cheapProduct.price, quantity: 1, stock: 10, advance_percent: 20,
+  });
+  await page.route('**/api/v1/products/cheap-product', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cheapProduct) }));
+
+  await page.goto('/cart');
+  await expect(page.getByText('₹89', { exact: true })).toBeVisible();
+  await expect(page.getByText('₹189', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Proceed to Checkout/ }).click();
+  await page.getByLabel('Full Name *').fill('A Customer');
+  await page.getByLabel('Address Line 1 *').fill('10 Market Road');
+  await page.getByLabel('City *').fill('Faridabad');
+  await page.getByLabel('State *').fill('Haryana');
+  await page.getByLabel('Pincode *').fill('121003');
+  await page.getByLabel('Phone *').fill('9999999999');
+  await page.getByRole('button', { name: /Continue to Review/ }).click();
+  const partialOption = page.getByText('Pay ₹89 now + ₹100 on delivery');
+  await expect(partialOption).toBeVisible();
+  await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
+  await expect(partialOption).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pay ₹189' })).toBeVisible();
+  await page.locator('label').filter({ hasText: 'Pay ₹89 now' }).click();
+  await expect(page.getByRole('button', { name: 'Pay ₹89 (Advance)' })).toBeVisible();
+});
+
+test('orders above ₹999 charge ten percent shipping', async ({ page }) => {
+  const highProduct = { ...product, id: 'high-product', slug: 'high-product', name: 'High-value Part', price: 120000, compare_at_price: 0, stock: 10, sku: 'HIGH-1' };
+  await page.addInitScript((item) => localStorage.setItem('guest_cart', JSON.stringify([item])), {
+    product_id: highProduct.id, name: highProduct.name, price: highProduct.price, quantity: 1, stock: 10, advance_percent: 20,
+  });
+  await page.route('**/api/v1/products/high-product', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(highProduct) }));
+  await page.goto('/cart');
+  await expect(page.getByText('₹120', { exact: true })).toBeVisible();
+  await expect(page.getByText('₹1,320', { exact: true })).toBeVisible();
 });
 
 test('product detail omits customer reviews and still shows gallery and delivery', async ({ page }) => {
@@ -240,6 +276,25 @@ test('product detail omits customer reviews and still shows gallery and delivery
   await page.getByPlaceholder('Enter pincode').fill('121003');
   await page.getByRole('button', { name: 'Check', exact: true }).click();
   await expect(page.getByText(/Estimated delivery: Tue, 17 Nov/)).toBeVisible();
+});
+
+test('rate limits use one friendly retry message', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  await page.route('**/api/v1/cart/add', (route) => route.fulfill({
+    status: 429,
+    contentType: 'application/json',
+    headers: { 'Retry-After': '600' },
+    body: JSON.stringify({ error: 'Rate limit exceeded', retry_after_seconds: 600 }),
+  }));
+  await page.goto('/p/led-work-light');
+  const addButton = page.getByRole('button', { name: 'Add to cart' }).first();
+  await addButton.click();
+  await addButton.click();
+  await expect(page.getByText("You're doing that a little too quickly. Please wait 10 minutes and try again.")).toHaveCount(1);
+  await expect(page.getByText('Rate limit exceeded')).toHaveCount(0);
 });
 
 test('guest can complete the guarded checkout journey', async ({ page }) => {
@@ -264,7 +319,7 @@ test('guest can complete the guarded checkout journey', async ({ page }) => {
   await page.getByRole('button', { name: /Continue to Review/ }).click();
   await expect(page.getByText('Payment Method')).toBeVisible();
   await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
-  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
+  await page.getByRole('button', { name: /Pay ₹1,428.90/ }).click();
   await expect(page.getByRole('heading', { name: 'Order Placed Successfully!' })).toBeVisible();
   await expect(page.getByText('ORD-10001', { exact: true })).toBeVisible();
   await expect.poll(() => mockVerificationCalls).toBe(1);
@@ -278,7 +333,43 @@ test('guest tracking renders the backend shipment contract', async ({ page }) =>
   await page.getByRole('button', { name: 'Track Order' }).click();
   await expect(page.getByText('AWB123')).toBeVisible();
   await expect(page.getByText('Test Courier')).toBeVisible();
-  await expect(page.getByText('Left the warehouse')).toBeVisible();
+  await expect(page.getByText('Courier Assigned')).toBeVisible();
+  await expect(page.getByText('Current status:')).toBeVisible();
+  await expect(page.getByText('Pickup Pending').first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Track shipment →' })).toHaveAttribute('href', 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB123');
+});
+
+test('signed-in order history links to Shipmozo tracking', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  await page.goto('/orders');
+  await page.getByRole('button', { name: /Details/ }).click();
+  await expect(page.getByText('Tracking: AWB-SIGNED-1')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Track shipment →' })).toHaveAttribute('href', 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=AWB-SIGNED-1');
+});
+
+test('order detail activates courier assignment before the first pickup scan', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'test-token');
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
+  });
+  await page.route('**/api/v1/orders/order-tracking', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    id: 'order-tracking', order_number: 'ORD-TRACK-1', status: 'processing', payment_status: 'paid', payment_plan: 'partial', total: 64800, advance_amount: 13000, cod_amount: 51800,
+    items: [{ product_id: product.id, name: product.name, quantity: 1, price: 59900 }], shipping_address: { name: 'A Customer', line1: '10 Market Road', city: 'Faridabad', state: 'Haryana', pincode: '121003', phone: '9999999999' },
+  }) }));
+  await page.route('**/api/v1/orders/order-tracking/tracking', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    status: 'booked', provider_status: 'Pickup Pending', awb: '14519145958101', courier: 'Delhivery Surface 0.5Kg', tracking_url: 'https://panel.shipmozo.com/track-order?uid=pub-test&awb=14519145958101', last_updated: '2026-11-30T14:30:40Z',
+    events: [{ status: 'Pickup Pending', description: 'Pickup Pending', timestamp: '0001-01-01T00:00:00Z' }],
+  }) }));
+  await page.route('**/api/v1/orders/order-tracking/return', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"none"}' }));
+
+  await page.goto('/orders/order-tracking');
+  await expect(page.getByTestId('tracking-step-courier_assigned').locator('.bg-green-500')).toBeVisible();
+  await expect(page.getByText('Shipmozo: Pickup Pending')).toBeVisible();
+  await expect(page.getByText('Latest tracking activity')).toBeVisible();
+  await expect(page.getByText(/Shipmozo status is checked about once per hour/)).toBeVisible();
 });
 
 test('guest can securely request a return from local order history', async ({ page }) => {
@@ -305,7 +396,7 @@ test('guest can securely request a return from local order history', async ({ pa
   expect(returnPayload.items[0]).toMatchObject({ product_id: product.id, qty: 1, reason: 'Product arrived damaged' });
 });
 
-test('guest can securely cancel an eligible order from local order history', async ({ page }) => {
+test('guest customers cannot cancel orders from local history', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('guest_orders', JSON.stringify([{
     order_id: 'guest-confirmed', order_number: 'ORD-GUEST-2', phone: '9999999999', guest_token: 'guest-secret-2', total: 129900, created_at: new Date().toISOString(),
   }])));
@@ -313,27 +404,22 @@ test('guest can securely cancel an eligible order from local order history', asy
     order_id: 'guest-confirmed', order_number: 'ORD-GUEST-2', status: 'confirmed', payment_status: 'paid', payment_plan: 'full',
     total: 129900, advance_amount: 129900, cod_amount: 0, created_at: new Date().toISOString(), items: [{ product_id: product.id, name: product.name, quantity: 1, price: product.price }], tracking: null,
   }) }));
-  let cancelPayload: any;
-  await page.route('**/api/v1/guest/orders/guest-confirmed/cancel', async (route) => {
-    cancelPayload = route.request().postDataJSON();
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'Order cancelled' }) });
+  const cancelRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/guest/orders/guest-confirmed/cancel')) cancelRequests.push(request.url());
   });
-  page.on('dialog', (dialog) => dialog.accept());
   await page.goto('/track');
   await page.getByRole('button', { name: /ORD-GUEST-2/ }).click();
-  await page.getByRole('button', { name: 'Cancel order' }).click();
-  await expect.poll(() => cancelPayload?.guest_token).toBe('guest-secret-2');
+  await expect(page.getByRole('button', { name: 'Cancel order' })).toHaveCount(0);
+  expect(cancelRequests).toHaveLength(0);
 });
 
-test('signed-in customer can cancel an eligible order', async ({ page }) => {
+test('signed-in customers cannot cancel orders', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('token', 'test-token');
     localStorage.setItem('user', JSON.stringify({ id: 'user-1', name: 'A Customer', phone: '9999999999' }));
   });
-  page.on('dialog', (dialog) => dialog.accept());
   await page.goto('/orders/order-1');
-  await page.getByRole('button', { name: 'Cancel order' }).click();
-  await expect(page.getByText('Order cancelled')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel order' })).toHaveCount(0);
 });
 
@@ -467,7 +553,7 @@ test('purchase event fires after a successful checkout', async ({ page }) => {
   await page.getByLabel('Phone *').fill('9999999999');
   await page.getByRole('button', { name: /Continue to Review/ }).click();
   await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
-  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
+  await page.getByRole('button', { name: /Pay ₹1,428.90/ }).click();
   await expect(page.getByRole('heading', { name: 'Order Placed Successfully!' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('purchase_tracked_order-guest-1'))).toBe('1');
 });
@@ -496,7 +582,7 @@ test('coupon applied in the cart carries into checkout', async ({ page }) => {
   // Coupon is already applied on the review step, and the discount line is shown.
   await expect(page.getByText('SAVE100').first()).toBeVisible();
   await expect(page.getByText('Discount (SAVE100)')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Pay ₹1,199/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Pay ₹1,318.90/ })).toBeVisible();
   expect(validations.length).toBeGreaterThanOrEqual(2);
 });
 
@@ -616,12 +702,12 @@ test('payment setup failure releases the placed order and allows retry', async (
   await page.getByLabel('Phone *').fill('9999999999');
   await page.getByRole('button', { name: /Continue to Review/ }).click();
   await page.locator('label').filter({ hasText: 'Pay in full online' }).click();
-  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
-  await expect(page.getByText('Payment gateway is temporarily unavailable. Please try again.')).toBeVisible();
+  await page.getByRole('button', { name: /Pay ₹1,428.90/ }).click();
+  await expect(page.getByText('Payments are temporarily unavailable. Please try again shortly.')).toBeVisible();
   await expect.poll(() => abandons).toBe(1);
   // Cart is intact and the customer can retry; the retry uses a fresh key.
-  await expect(page.getByRole('button', { name: /Pay ₹1,299/ })).toBeVisible();
-  await page.getByRole('button', { name: /Pay ₹1,299/ }).click();
+  await expect(page.getByRole('button', { name: /Pay ₹1,428.90/ })).toBeVisible();
+  await page.getByRole('button', { name: /Pay ₹1,428.90/ }).click();
   await expect.poll(() => orderCreates).toBe(2);
   expect(idempotencyKeys[0]).not.toBe(idempotencyKeys[1]);
   await expect.poll(() => abandons).toBe(2);

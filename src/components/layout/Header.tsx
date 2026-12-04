@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { ShoppingCart, Search, User, Menu, X, Zap, LogOut, Package, MapPin } from 'lucide-react';
+import { ShoppingCart, Search, User, Menu, X, LogOut, Package, MapPin } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import * as api from '../../services/api';
 import SearchAutocomplete from '../ui/SearchAutocomplete';
 import CategoryTreeDropdown from '../ui/CategoryTreeDropdown';
 import CategoryAccordion from '../ui/CategoryAccordion';
+import BrandLogo from '../ui/BrandLogo';
 
 export default function Header() {
   const { isAuth, user, logout } = useStore();
@@ -62,13 +63,11 @@ export default function Header() {
             </button>
 
             {/* Logo */}
-            <Link to="/" className="flex items-center gap-2 shrink-0">
-              <div className="w-9 h-9 bg-slate-950 border border-slate-700 rounded-md flex items-center justify-center">
-                <Zap className="w-5 h-5 text-amber-400" />
-              </div>
+            <Link to="/" className="flex items-center gap-2 shrink-0" aria-label="Lucubra Electronics home">
+              <BrandLogo className="w-11 h-11 shadow-sm" alt="" eager />
               <div className="hidden sm:block">
                 <span className="font-extrabold text-xl text-slate-950 tracking-tight">Lucubra</span>
-                <span className="font-extrabold text-xl text-amber-600 tracking-tight">Elec</span>
+                <span className="font-extrabold text-xl text-cyan-600 tracking-tight">Elec</span>
               </div>
             </Link>
 
@@ -185,9 +184,7 @@ export default function Header() {
           <div className="fixed top-0 left-0 bottom-0 w-80 max-w-[85vw] bg-white z-50 lg:hidden overflow-y-auto animate-slide-in-left">
             <div className="p-5 border-b border-gray-100 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-slate-950 border border-slate-700 rounded-md flex items-center justify-center">
-                  <Zap className="w-4 h-4 text-amber-400" />
-                </div>
+                <BrandLogo className="w-10 h-10 shadow-sm" alt="" eager />
                 <span className="font-bold text-lg">LucubraElec</span>
               </div>
               <button onClick={() => setMenuOpen(false)} className="p-2 hover:bg-gray-100 rounded-lg">

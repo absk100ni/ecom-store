@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
-import { Zap, Phone, Lock, ArrowLeft, Shield } from 'lucide-react';
+import { Phone, Lock, ArrowLeft, Shield } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import { STORE_NAME } from '../config/constants';
+import BrandLogo from '../components/ui/BrandLogo';
 
 // Phone login is controlled at runtime from the admin feature flag page.
 
@@ -145,9 +146,7 @@ export default function LoginPage() {
         <div className="card p-8 border-t-4 border-t-amber-400">
           {/* Logo */}
           <div className="text-center mb-8">
-            <div className="w-14 h-14 bg-slate-950 border border-slate-800 rounded-lg flex items-center justify-center mx-auto mb-4">
-              <Zap className="w-7 h-7 text-amber-400" />
-            </div>
+            <BrandLogo className="w-20 h-20 mx-auto mb-4 shadow-lg" eager />
             <h1 className="text-2xl font-bold text-gray-900">Welcome back</h1>
             <p className="text-sm text-gray-500 mt-1">Login to your {STORE_NAME} account</p>
           </div>

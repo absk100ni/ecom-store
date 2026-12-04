@@ -4,10 +4,11 @@ import { ShoppingCart, Package, Minus, Plus, Trash2, Tag, ArrowRight, ShoppingBa
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
-import { STORE_NAME, getShippingCost, FREE_SHIPPING_THRESHOLD } from '../config/constants';
+import toast from '../lib/toast';
+import { STORE_NAME, getShippingCost } from '../config/constants';
+import { formatPaise } from '../utils/money';
 
-export default function CartPage({ showFreeShipping = false }: { showFreeShipping?: boolean }) {
+export default function CartPage() {
   const { cart, cartTotal, isAuth, setCart, guestCart, guestCartTotal, updateGuestCartQty, removeFromGuestCart, replaceGuestCart, pendingCoupon, setPendingCoupon } = useStore();
   const navigate = useNavigate();
   const [couponCode, setCouponCode] = useState(pendingCoupon);
@@ -123,8 +124,9 @@ export default function CartPage({ showFreeShipping = false }: { showFreeShippin
     applyCoupon();
   }, [pendingCoupon, activeTotal]);
 
-  const shipping = getShippingCost(activeTotal);
-  const finalTotal = activeTotal - discount + shipping;
+  const merchandiseValue = Math.max(activeTotal - discount, 0);
+  const shipping = getShippingCost(merchandiseValue);
+  const finalTotal = merchandiseValue + shipping;
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
@@ -286,19 +288,14 @@ export default function CartPage({ showFreeShipping = false }: { showFreeShippin
                 )}
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Shipping</span>
-                  <span className={`font-medium ${shipping === 0 ? 'text-green-600' : ''}`}>
-                    {shipping === 0 ? 'FREE' : `₹${(shipping / 100).toLocaleString('en-IN')}`}
-                  </span>
+                  <span className="font-medium">₹{formatPaise(shipping)}</span>
                 </div>
-                {showFreeShipping && shipping > 0 && activeTotal > 0 && (
-                  <p className="text-[11px] text-amber-600">Add ₹{((FREE_SHIPPING_THRESHOLD - activeTotal) / 100).toLocaleString('en-IN')} more for free shipping!</p>
-                )}
               </div>
 
               <div className="border-t border-gray-200 pt-4">
                 <div className="flex justify-between text-lg font-bold">
                   <span>Total</span>
-                  <span>₹{(finalTotal / 100).toLocaleString('en-IN')}</span>
+                  <span>₹{formatPaise(finalTotal)}</span>
                 </div>
                 <p className="text-[11px] text-gray-400 mt-0.5">Including all taxes</p>
               </div>

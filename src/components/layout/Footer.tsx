@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Cable, Facebook, Instagram, MapPin, PackageCheck, Phone, ShieldCheck, Truck, Youtube } from 'lucide-react';
+import { Facebook, Instagram, MapPin, PackageCheck, Phone, ShieldCheck, Truck, Youtube } from 'lucide-react';
 import * as api from '../../services/api';
 import { BUSINESS } from '../../config/business';
 import { SOCIAL_CHANNELS } from '../../config/social';
+import BrandLogo from '../ui/BrandLogo';
 
 const socialIcons: Record<string, React.ReactNode> = {
   Instagram: <Instagram className="w-4 h-4" />,
@@ -11,7 +12,7 @@ const socialIcons: Record<string, React.ReactNode> = {
   Facebook: <Facebook className="w-4 h-4" />,
 };
 
-export default function Footer({ showFreeShipping = false }: { showFreeShipping?: boolean }) {
+export default function Footer({ showShippingPricing = false }: { showShippingPricing?: boolean }) {
   const [categories, setCategories] = useState<any[]>([]);
 
   useEffect(() => {
@@ -23,8 +24,8 @@ export default function Footer({ showFreeShipping = false }: { showFreeShipping?
   return (
     <footer className="mt-auto bg-slate-950 text-slate-300 border-t-4 border-amber-400">
       <div className="border-b border-slate-800">
-        <div className={`max-w-7xl mx-auto px-4 py-7 grid grid-cols-1 ${showFreeShipping ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-5`}>
-          {showFreeShipping && <FooterFact icon={Truck} title="Free shipping" detail="On orders of ₹999 or more" />}
+        <div className={`max-w-7xl mx-auto px-4 py-7 grid grid-cols-1 ${showShippingPricing ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-5`}>
+          {showShippingPricing && <FooterFact icon={Truck} title="Clear shipping rates" detail="₹89 up to ₹999; 10% above ₹999" />}
           <FooterFact icon={ShieldCheck} title="Protected checkout" detail="Payments handled by the configured gateway" />
           <FooterFact icon={PackageCheck} title="Order tracking" detail="Track with your order number and phone" />
         </div>
@@ -32,8 +33,8 @@ export default function Footer({ showFreeShipping = false }: { showFreeShipping?
 
       <div className="max-w-7xl mx-auto px-4 py-12 grid grid-cols-2 md:grid-cols-4 gap-8">
         <div className="col-span-2 md:col-span-1">
-          <Link to="/" className="inline-flex items-center gap-3 text-white">
-            <span className="w-9 h-9 border border-slate-700 flex items-center justify-center text-amber-400"><Cable className="w-5 h-5" /></span>
+          <Link to="/" className="inline-flex items-center gap-3 text-white" aria-label="Lucubra Electronics home">
+            <BrandLogo className="w-12 h-12 ring-1 ring-slate-700" alt="" />
             <span className="font-extrabold text-lg">LucubraElec</span>
           </Link>
           <p className="text-sm text-slate-400 mt-4 leading-relaxed">Electrical supplies, electronics components, lighting and practical hardware.</p>

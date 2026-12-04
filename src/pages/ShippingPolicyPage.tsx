@@ -29,12 +29,13 @@ export default function ShippingPolicyPage() {
 
         <h2>3. Shipping Charges</h2>
         <ul>
-          <li><strong>Free shipping</strong> on orders above ₹999.</li>
-          <li>A flat shipping fee of ₹49 applies to orders below ₹999.</li>
+          <li>Orders with a merchandise value up to and including ₹999 have a flat shipping charge of <strong>₹89</strong>.</li>
+          <li>Orders with a merchandise value above ₹999 have a shipping charge equal to <strong>10% of the merchandise value</strong>.</li>
+          <li>The merchandise value is calculated after coupon discounts. The exact shipping charge is shown before payment.</li>
         </ul>
 
         <h2>4. Cash on Delivery (COD) & Partial Payment</h2>
-        <p>We offer a <strong>partial payment</strong> option on eligible orders: pay a portion online at checkout, and the balance is collected as Cash on Delivery. The exact split is clearly displayed before you confirm your order.</p>
+        <p>For partial-payment orders, the online payment is always at least the full shipping charge. A product may require a higher advance, which will be shown before confirmation. The remaining balance is collected on delivery. Customers may instead choose full prepaid payment for the entire order total.</p>
 
         <h2>5. Tracking Your Order</h2>
         <p>Once shipped, you can track your order from <strong>My Orders → Order Details</strong>. The AWB number and courier partner link will be available once the shipment is dispatched.</p>

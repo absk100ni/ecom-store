@@ -4,11 +4,13 @@ import { ShoppingCart, Package, Minus, Plus, ChevronRight, Home, Truck, Shield, 
 import { Helmet } from 'react-helmet-async';
 import { useStore } from '../store/useStore';
 import * as api from '../services/api';
-import toast from 'react-hot-toast';
+import toast from '../lib/toast';
 import ProductCard from '../components/ui/ProductCard';
+import { getAdvanceAmount, getShippingCost } from '../config/constants';
+import { formatPaise } from '../utils/money';
 import { trackViewContent, trackAddToCart } from '../lib/analytics';
 
-export default function ProductDetailPage({ showFreeShipping = false }: { showFreeShipping?: boolean }) {
+export default function ProductDetailPage({ showShippingPricing = false }: { showShippingPricing?: boolean }) {
   const { id } = useParams();
   const [product, setProduct] = useState<any>(null);
   const [loadError, setLoadError] = useState('');
@@ -176,6 +178,10 @@ export default function ProductDetailPage({ showFreeShipping = false }: { showFr
   const effectiveStock = selectedVariant ? Math.min(product.stock, selectedVariant.stock) : (requiresVariant ? 0 : product.stock);
   const selectedVariantLabel = selectedVariant ? `${selectedVariant.name}: ${selectedVariant.value}` : '';
   const discount = product.compare_at_price > effectivePrice ? Math.round((1 - effectivePrice / product.compare_at_price) * 100) : 0;
+  const estimatedMerchandise = effectivePrice * qty;
+  const estimatedShipping = getShippingCost(estimatedMerchandise);
+  const estimatedTotal = estimatedMerchandise + estimatedShipping;
+  const estimatedAdvance = getAdvanceAmount(estimatedTotal, estimatedShipping, product.advance_percent ?? 20);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
@@ -364,9 +370,9 @@ export default function ProductDetailPage({ showFreeShipping = false }: { showFr
           </div>
 
           {/* Trust Badges */}
-          <div className={`grid ${showFreeShipping ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
+          <div className={`grid ${showShippingPricing ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
             {[
-              ...(showFreeShipping ? [{ icon: Truck, label: 'Free Delivery', sub: 'Above ₹999' }] : []),
+              ...(showShippingPricing ? [{ icon: Truck, label: 'Clear shipping', sub: '₹89 or 10%' }] : []),
               { icon: Shield, label: 'Protected checkout', sub: 'Gateway payment' },
               { icon: RefreshCw, label: 'Returns', sub: 'See return policy' },
             ].map((badge) => (
@@ -382,11 +388,9 @@ export default function ProductDetailPage({ showFreeShipping = false }: { showFr
           <p className="text-xs text-gray-400 mt-4">SKU: {product.sku || 'N/A'}</p>
 
           {/* Partial payment hint */}
-          {effectivePrice > 100000 && (
-            <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mt-3">
-              Pay ₹{Math.ceil((effectivePrice * (product.advance_percent ?? 20)) / 100 / 100).toLocaleString('en-IN')} online, with the remaining amount due on delivery
-            </p>
-          )}
+          <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mt-3">
+            Pay at least ₹{formatPaise(estimatedAdvance)} online, including shipping, with ₹{formatPaise(estimatedTotal - estimatedAdvance)} due on delivery
+          </p>
         </div>
       </div>
 

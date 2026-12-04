@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Heart, Package, ShoppingCart } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import * as api from '../../services/api';
-import toast from 'react-hot-toast';
+import toast from '../../lib/toast';
 
 interface ProductCardProps {
   product: any;
