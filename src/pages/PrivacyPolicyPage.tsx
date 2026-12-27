@@ -40,7 +40,7 @@ export default function PrivacyPolicyPage() {
           <li>Communicating order updates via SMS/email.</li>
           <li>Improving our products and services.</li>
           <li>Preventing fraud and maintaining security.</li>
-          <li>Legal compliance (e.g., tax records under GST).</li>
+          <li>Legal compliance, including applicable tax and accounting records.</li>
         </ul>
 
         <h2>4. Data Sharing</h2>

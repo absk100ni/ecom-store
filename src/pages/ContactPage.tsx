@@ -66,7 +66,7 @@ export default function ContactPage() {
                 <Phone className="w-4 h-4 text-gray-400 shrink-0" />
                 <span>{BUSINESS.supportPhone}</span>
               </div>
-              <p className="text-xs text-gray-500">GSTIN: {BUSINESS.gstin}</p>
+              {BUSINESS.gstRegistered && BUSINESS.gstin && <p className="text-xs text-gray-500">GSTIN: {BUSINESS.gstin}</p>}
             </div>
           </div>
 
