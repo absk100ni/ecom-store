@@ -273,6 +273,9 @@ test('product detail omits customer reviews and still shows gallery and delivery
   await expect(page.getByText(/customer reviews|No customer reviews/i)).toHaveCount(0);
   expect(reviewRequests).toHaveLength(0);
   await expect(page.getByRole('button', { name: `View another image of ${product.name}` })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Specifications' }).click();
+  await expect(page.getByText('GST rate', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('HSN code', { exact: true })).toHaveCount(0);
   await page.getByPlaceholder('Enter pincode').fill('121003');
   await page.getByRole('button', { name: 'Check', exact: true }).click();
   await expect(page.getByText(/Estimated delivery: Tue, 17 Nov/)).toBeVisible();
@@ -430,6 +433,7 @@ test('signed-in customers cannot cancel orders', async ({ page }) => {
 
 test('contact form submits and clears successfully', async ({ page }) => {
   await page.goto('/contact');
+  await expect(page.getByText(/GSTIN:/)).toHaveCount(0);
   await page.getByLabel('Name *').fill('A Customer');
   await page.getByLabel('Email *').fill('customer@example.com');
   await page.getByLabel('Subject *').fill('Product question');

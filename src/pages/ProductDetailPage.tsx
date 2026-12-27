@@ -6,6 +6,7 @@ import { useStore } from '../store/useStore';
 import * as api from '../services/api';
 import toast from '../lib/toast';
 import ProductCard from '../components/ui/ProductCard';
+import { BUSINESS } from '../config/business';
 import { getAdvanceAmount, getShippingCost } from '../config/constants';
 import { formatPaise } from '../utils/money';
 import { trackViewContent, trackAddToCart } from '../lib/analytics';
@@ -431,8 +432,10 @@ export default function ProductDetailPage({ showShippingPricing = false }: { sho
                     ['SKU', product.sku || 'N/A'],
                     ['Weight', product.weight ? `${product.weight} g` : 'Not provided'],
                     ['Package size', product.length_cm && product.width_cm && product.height_cm ? `${product.length_cm} × ${product.width_cm} × ${product.height_cm} cm` : 'Not provided'],
-                    ['GST rate', product.gst_percent ? `${product.gst_percent}%` : 'Not provided'],
-                    ['HSN code', product.hsn_code || 'Not provided'],
+                    ...(BUSINESS.gstRegistered ? [
+                      ['GST rate', product.gst_percent ? `${product.gst_percent}%` : 'Not provided'],
+                      ['HSN code', product.hsn_code || 'Not provided'],
+                    ] : []),
                     ['In Stock', effectiveStock > 0 ? 'Yes' : requiresVariant && !selectedVariant ? 'Select an option' : 'No'],
                     ['Stock Quantity', requiresVariant && !selectedVariant ? 'Select an option' : String(effectiveStock)],
                     ['Tags', product.tags?.join(', ') || 'N/A'],

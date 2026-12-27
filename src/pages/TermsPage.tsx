@@ -22,13 +22,13 @@ export default function TermsPage() {
         <p className="text-sm text-gray-500">Last updated: November 2026</p>
 
         <h2>1. About Us</h2>
-        <p>This website is operated by <strong>{BUSINESS.legalName}</strong>, registered at {BUSINESS.address}. GSTIN: {BUSINESS.gstin}.</p>
+        <p>This website is operated by <strong>{BUSINESS.legalName}</strong>, registered at {BUSINESS.address}.{BUSINESS.gstRegistered && BUSINESS.gstin ? <> GSTIN: {BUSINESS.gstin}.</> : null}</p>
 
         <h2>2. Account</h2>
         <p>You may create an account using an available sign-in method, or complete an eligible purchase as a guest. You are responsible for activity performed through your authenticated session.</p>
 
         <h2>3. Pricing</h2>
-        <p>All prices displayed are in Indian Rupees (₹) and inclusive of applicable taxes unless stated otherwise. Prices are internally tracked in paise (1/100th of a rupee) for precision; the displayed rupee amount is the binding price.</p>
+        <p>All prices displayed are in Indian Rupees (₹). Applicable taxes are included only when required and are identified on the invoice. Prices are internally tracked in paise (1/100th of a rupee) for precision; the displayed rupee amount is the binding price.</p>
 
         <h2>4. Partial Payment & Cash on Delivery</h2>
         <p>Certain orders may be eligible for a partial-payment model: a percentage is paid online at the time of order, and the remaining balance is collected as Cash on Delivery (COD). The exact split is shown at checkout before you confirm payment.</p>

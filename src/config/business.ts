@@ -8,7 +8,8 @@ export const BUSINESS = {
   address: env.VITE_BUSINESS_ADDRESS || '123 MG Road, Bengaluru, Karnataka 560001, India',
   supportEmail: env.VITE_SUPPORT_EMAIL || 'support@lucubraelec.in',
   supportPhone: env.VITE_SUPPORT_PHONE || '+91-9876543210',
-  gstin: env.VITE_BUSINESS_GSTIN || '29ABCDE1234F1Z5',
+  gstRegistered: env.VITE_BUSINESS_GST_REGISTERED === 'true',
+  gstin: env.VITE_BUSINESS_GSTIN || '',
   grievanceOfficer: {
     name: env.VITE_GRIEVANCE_OFFICER_NAME || 'Grievance Officer',
     email: env.VITE_GRIEVANCE_OFFICER_EMAIL || 'grievance@lucubraelec.in',
